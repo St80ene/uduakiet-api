@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { CURRENCY_MINOR_UNITS } from '../constants/currency.constants';
 
 export class MoneyUtil {
@@ -136,5 +137,18 @@ export class MoneyUtil {
    */
   static isPositive(amount: bigint): boolean {
     return amount > 0n;
+  }
+
+  static convertSellingPriceToMinorUnits(
+    amount: string,
+    currency: string,
+  ): string {
+    const minorAmount = MoneyUtil.toMinorUnits(amount, currency);
+
+    if (minorAmount < 0n) {
+      throw new BadRequestException('Selling price cannot be negative.');
+    }
+
+    return minorAmount.toString();
   }
 }

@@ -34,20 +34,14 @@ export class BusinessController {
     return this.businessesService.create(createBusinessDto, file);
   }
 
-  @Roles([
-    UserRole.ADMIN,
-    UserRole.SUPER_ADMIN,
-    UserRole.MANAGER,
-    UserRole.STOREMAN,
-    UserRole.CASHIER,
-  ])
+  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN])
   @UserRolePermissions([UserPermission.BUSINESS_SETTINGS_READ])
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.businessesService.findOne(id);
   }
 
-  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN])
+  @Roles([UserRole.SUPER_ADMIN])
   @UserRolePermissions([UserPermission.BUSINESS_SETTINGS_UPDATE])
   @Patch(':id')
   @UseInterceptors(FileInterceptor('logo'))

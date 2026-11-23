@@ -31,7 +31,7 @@ export class StocksController {
     UserRole.MANAGER,
     UserRole.STOREMAN,
   ])
-  @UserRolePermissions([UserPermission.STOCK_READ, UserPermission.STOCK_ADJUST])
+  @UserRolePermissions([UserPermission.STOCK_CREATE])
   @Post()
   create(
     @CurrentUser() user: AuthenticatedUser,
@@ -52,7 +52,6 @@ export class StocksController {
     UserRole.SUPER_ADMIN,
     UserRole.MANAGER,
     UserRole.STOREMAN,
-    UserRole.CASHIER,
   ])
   @UserRolePermissions([UserPermission.STOCK_READ])
   @Get()
@@ -72,7 +71,6 @@ export class StocksController {
     UserRole.ADMIN,
     UserRole.SUPER_ADMIN,
     UserRole.MANAGER,
-    UserRole.CASHIER,
     UserRole.STOREMAN,
   ])
   @UserRolePermissions([UserPermission.STOCK_READ])

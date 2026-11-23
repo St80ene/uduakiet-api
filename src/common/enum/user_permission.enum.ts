@@ -25,6 +25,7 @@ export enum UserPermission {
   STOCK_ADJUST = 'stock:adjust',
   STOCK_TRANSFER = 'stock:transfer',
   STOCK_MOVEMENT_READ = 'stock_movement:read',
+  STOCK_CREATE = 'stock:create',
 
   // Stores
   STORE_READ = 'store:read',

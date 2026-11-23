@@ -23,7 +23,12 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 export class SuppliersController {
   constructor(private readonly suppliersService: SuppliersService) {}
 
-  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MANAGER])
+  @Roles([
+    UserRole.ADMIN,
+    UserRole.SUPER_ADMIN,
+    UserRole.MANAGER,
+    UserRole.SUPPLIER,
+  ])
   @UserRolePermissions([UserPermission.SUPPLIER_CREATE])
   @Post()
   create(
@@ -68,7 +73,6 @@ export class SuppliersController {
     UserRole.ADMIN,
     UserRole.SUPER_ADMIN,
     UserRole.MANAGER,
-    UserRole.STOREMAN,
     UserRole.SUPPLIER,
   ])
   @Patch(':id')

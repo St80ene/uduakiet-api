@@ -47,12 +47,7 @@ export class StoresController {
     return this.storesService.findAll(businessId, paginationQuery);
   }
 
-  @Roles([
-    UserRole.ADMIN,
-    UserRole.SUPER_ADMIN,
-    UserRole.MANAGER,
-    UserRole.STOREMAN,
-  ])
+  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MANAGER])
   @UserRolePermissions([UserPermission.STORE_READ])
   @Get(':id')
   findOne(

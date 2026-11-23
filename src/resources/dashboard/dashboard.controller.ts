@@ -11,7 +11,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
-  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MANAGER])
+  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN])
   @UserRolePermissions([UserPermission.DASHBOARD_WAREHOUSE_VIEW])
   @Get()
   getDashboard(@CurrentUser() user: AuthenticatedUser) {

@@ -13,14 +13,14 @@ import {
 } from '../../common/utils/response.utils';
 import { PaginationMeta } from '../../common/dto/pagination-query.dto';
 
-interface DashboardInventoryRaw {
+export interface DashboardInventoryRaw {
   total_products: string | number | null;
   total_stock: string | number | null;
   low_stock: string | number | null;
   out_of_stock: string | number | null;
 }
 
-interface DashboardProcurementRaw {
+export interface DashboardProcurementRaw {
   total_orders: string | number | null;
   pending_approval: string | number | null;
   outstanding_orders: string | number | null;
@@ -45,13 +45,13 @@ export interface ReportQuery {
   overdue?: boolean;
 }
 
-interface InventoryOverviewRaw {
-  product_id: string;
+export interface InventoryOverviewRaw {
   product_name: string;
   sku: string;
-  category_id: string | null;
+  category_name: string | null;
   reorder_point: number | string | null;
   current_quantity: number | string | null;
+  stock_status: string;
 }
 
 interface PurchaseOrderStatusRaw {
@@ -70,6 +70,11 @@ interface PurchaseOrderOverviewRaw {
   store_id: string | null;
   store_name: string | null;
   items_count: string | number;
+}
+
+export interface getInventoryOverviewResponse {
+  products: InventoryOverviewRaw[];
+  meta: PaginationMeta;
 }
 
 @Injectable()
@@ -265,7 +270,10 @@ export class ReportsService {
    * Product inventory position across stores.
    */
 
-  async getInventoryOverview(businessId: string, query: ReportQuery) {
+  async getInventoryOverview(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<getInventoryOverviewResponse>> {
     const { page, limit, skip } = this.getPagination(query);
 
     const stockJoinCondition = `
@@ -282,13 +290,13 @@ export class ReportsService {
         stockJoinCondition,
         query.store_id ? { storeId: query.store_id } : {},
       )
+      .leftJoin('product.category', 'category')
       .where('product.business_id = :businessId', { businessId })
       .andWhere('product.deleted_at IS NULL')
       .select([
-        'product.id AS product_id',
         'product.name AS product_name',
         'product.sku AS sku',
-        'product.category_id AS category_id',
+        'category.name AS category_name',
         'product.default_reorder_point AS reorder_point',
       ])
       .addSelect('COALESCE(SUM(stock.current_quantity), 0)', 'current_quantity')
@@ -339,11 +347,10 @@ export class ReportsService {
       const reorderPoint = Number(row.reorder_point ?? 5);
 
       return {
-        product_id: row.product_id,
         product_name: row.product_name,
         sku: row.sku,
-        category_id: row.category_id,
         current_quantity: quantity,
+        category_name: row.category_name,
         reorder_point: reorderPoint,
         stock_status:
           quantity <= 0
@@ -386,7 +393,6 @@ export class ReportsService {
       .where('product.business_id = :businessId', { businessId })
       .andWhere('product.deleted_at IS NULL')
       .select([
-        'product.id AS product_id',
         'product.name AS product_name',
         'product.sku AS sku',
         'product.default_reorder_point AS reorder_point',
@@ -409,20 +415,24 @@ export class ReportsService {
       .addOrderBy('product.name', 'ASC')
       .offset(skip)
       .limit(limit)
-      .getRawMany();
+      .getRawMany<{
+        product_name: string;
+        current_quantity: number;
+        sku: string;
+        reorder_point: string | number;
+      }>();
 
     // Count matching products without loading their records.
     const countRows = await qb
       .clone()
       .offset(undefined)
       .limit(undefined)
-      .getRawMany();
+      .getRawMany<{ current_quantity: number }>();
 
     const products = rows.map((row) => {
       const quantity = Number(row.current_quantity);
 
       return {
-        product_id: row.product_id,
         product_name: row.product_name,
         sku: row.sku,
         current_quantity: quantity,
@@ -541,7 +551,11 @@ export class ReportsService {
           )`,
           'total_out',
         )
-        .getRawOne(),
+        .getRawOne<{
+          total_in: number | string;
+          total_out: string | number;
+          total_movements: string | number;
+        }>(),
     ]);
 
     return successResponse('Stock movement report retrieved successfully.', {

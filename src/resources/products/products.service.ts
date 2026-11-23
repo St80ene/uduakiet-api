@@ -154,7 +154,7 @@ export class ProductsService {
         );
       }
 
-      const sellingPrice = this.convertSellingPriceToMinorUnits(
+      const sellingPrice = MoneyUtil.convertSellingPriceToMinorUnits(
         createProductDto.selling_price.toString(),
         business.currency,
       );
@@ -364,10 +364,11 @@ export class ProductsService {
       const { imagesToDelete, status, ...productUpdates } = updateProductDto;
 
       if (productUpdates.selling_price !== undefined) {
-        productUpdates.selling_price = this.convertSellingPriceToMinorUnits(
-          productUpdates.selling_price.toString(),
-          business.currency,
-        );
+        productUpdates.selling_price =
+          MoneyUtil.convertSellingPriceToMinorUnits(
+            productUpdates.selling_price.toString(),
+            business.currency,
+          );
       }
 
       let currentImages = [...(product.images ?? [])];
@@ -749,18 +750,5 @@ export class ProductsService {
     }
 
     return successResponse('Current stock retrieved successfully', stock);
-  }
-
-  private convertSellingPriceToMinorUnits(
-    amount: string,
-    currency: string,
-  ): string {
-    const minorAmount = MoneyUtil.toMinorUnits(amount, currency);
-
-    if (minorAmount < 0n) {
-      throw new BadRequestException('Selling price cannot be negative.');
-    }
-
-    return minorAmount.toString();
   }
 }

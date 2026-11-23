@@ -35,7 +35,7 @@ import { AuditLog } from '../../observability/logging/audit_logs/entities/audit_
 export class ProductsController {
   constructor(private readonly productsService: ProductsService) {}
 
-  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MANAGER])
+  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN])
   @UserRolePermissions([UserPermission.PRODUCT_CREATE])
   @Post()
   @UseInterceptors(FilesInterceptor('images', 5)) // ◄ Allow up to 5 images
@@ -88,7 +88,7 @@ export class ProductsController {
     return this.productsService.findOne(id, currentUser);
   }
 
-  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN])
+  @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.AUDITOR])
   @UserRolePermissions([UserPermission.PRODUCT_AUDIT_LOG_READ])
   @Get(':id/audit-logs')
   getProductAuditLogs(
@@ -106,18 +106,6 @@ export class ProductsController {
       currentUser,
       query,
     );
-  }
-
-  @Roles([
-    UserRole.ADMIN,
-    UserRole.SUPER_ADMIN,
-    UserRole.MANAGER,
-    UserRole.STOREMAN,
-  ])
-  @UserRolePermissions([UserPermission.PRODUCT_READ])
-  @Get('inventory-health')
-  getInventoryHealth(@CurrentUser() currentUser: AuthenticatedUser) {
-    return this.productsService.getInventoryHealth(currentUser);
   }
 
   @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MANAGER])
