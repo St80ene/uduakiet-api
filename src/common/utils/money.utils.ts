@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, HttpException } from '@nestjs/common';
 import { CURRENCY_MINOR_UNITS } from '../constants/currency.constants';
 
 export class MoneyUtil {
@@ -19,6 +19,31 @@ export class MoneyUtil {
     }
 
     return digits;
+  }
+
+  static convertCostPriceToMinorUnits(
+    amount: string,
+    currency: string,
+  ): string {
+    try {
+      const minorAmount = MoneyUtil.toMinorUnits(amount, currency);
+
+      if (minorAmount < 0n) {
+        throw new BadRequestException('Cost price cannot be negative.');
+      }
+
+      return minorAmount.toString();
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      throw new BadRequestException(
+        error instanceof Error
+          ? error.message
+          : 'Invalid cost price or business currency.',
+      );
+    }
   }
 
   /**

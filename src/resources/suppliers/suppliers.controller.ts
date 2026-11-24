@@ -18,6 +18,9 @@ import { UserPermission } from '../../common/enum/user_permission.enum';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { UserRolePermissions } from '../../auth/decorators/role_permission.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
+import { ApiResponse } from '../../common/utils/response.utils';
+import { Supplier } from './entities/supplier.entity';
+import { PaginationMeta } from '../../common/dto/pagination-query.dto';
 
 @Controller('suppliers')
 export class SuppliersController {
@@ -34,7 +37,7 @@ export class SuppliersController {
   create(
     @Body() createSupplierDto: CreateSupplierDto,
     @CurrentUser() user: AuthenticatedUser,
-  ) {
+  ): Promise<ApiResponse<void>> {
     return this.suppliersService.create(createSupplierDto, user.businessId);
   }
 
@@ -46,7 +49,12 @@ export class SuppliersController {
   ])
   @UserRolePermissions([UserPermission.SUPPLIER_READ])
   @Get()
-  findAll(@Query() query: SupplierQueryDto) {
+  findAll(@Query() query: SupplierQueryDto): Promise<
+    ApiResponse<{
+      suppliers: Supplier[];
+      meta: PaginationMeta;
+    }>
+  > {
     return this.suppliersService.findAll(query);
   }
 

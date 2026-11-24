@@ -130,7 +130,7 @@ export class PurchaseOrdersController {
     @CurrentUser()
     { businessId, storeId }: AuthenticatedUser,
     @Body() updatePurchaseOrderDto: UpdatePurchaseOrderDto,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.update(
       id,
       updatePurchaseOrderDto,
@@ -152,7 +152,7 @@ export class PurchaseOrdersController {
     @Body() dto: ReceivePurchaseOrderDto,
     @CurrentUser()
     { businessId, storeId, id: receivedById }: AuthenticatedUser,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.receive(id, dto, businessId, receivedById, storeId);
   }
 
@@ -183,7 +183,7 @@ export class PurchaseOrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser()
     { businessId, id: submittedById }: AuthenticatedUser,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.submitForApproval(id, businessId, submittedById);
   }
 
@@ -199,7 +199,7 @@ export class PurchaseOrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser()
     { businessId, id: approvedById }: AuthenticatedUser,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.approve(id, businessId, approvedById);
   }
 
@@ -215,7 +215,7 @@ export class PurchaseOrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser()
     { businessId, id: sentById }: AuthenticatedUser,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.markAsSentToSupplier(id, businessId, sentById);
   }
 
@@ -231,7 +231,7 @@ export class PurchaseOrdersController {
     @CurrentUser()
     { businessId, id: rejectedById }: AuthenticatedUser,
     @Body() payload: RejectPurchaseOrderDto,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.reject(id, businessId, rejectedById, payload.reason);
   }
 
@@ -248,7 +248,7 @@ export class PurchaseOrdersController {
     { businessId, id: cancelledById }: AuthenticatedUser,
     @Body()
     { reason, supplier_cancellation_confirmed }: CancelPurchaseOrderDto,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.cancel(
       id,
       businessId,

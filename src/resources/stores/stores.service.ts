@@ -36,7 +36,7 @@ export class StoresService {
   async create(
     createStoreDto: CreateStoreDto,
     businessId: string,
-  ): Promise<ApiResponse<Store>> {
+  ): Promise<ApiResponse<void>> {
     const { name, code, address, city, state, country, phone_number } =
       createStoreDto;
 
@@ -82,9 +82,9 @@ export class StoresService {
       phone_number,
     });
 
-    const savedStore = await this.storeRepository.save(store);
+    await this.storeRepository.save(store);
 
-    return successResponse('Store created successfully', savedStore);
+    return successResponse('Store created successfully');
   }
 
   async findAll(
@@ -174,7 +174,7 @@ export class StoresService {
     id: string,
     businessId: string,
     updateStoreDto: UpdateStoreDto,
-  ): Promise<ApiResponse<Store>> {
+  ): Promise<ApiResponse<void>> {
     const { data: store } = await this.findOne(id, businessId);
 
     if (!store) throw new NotFoundException('Store not found');
@@ -238,12 +238,12 @@ export class StoresService {
       store.phone_number = phone_number;
     }
 
-    const savedStore = await this.storeRepository.save(store);
+    await this.storeRepository.save(store);
 
-    return successResponse('Store updated successfully', savedStore);
+    return successResponse('Store updated successfully');
   }
 
-  async remove(id: string, businessId: string): Promise<ApiResponse<null>> {
+  async remove(id: string, businessId: string): Promise<ApiResponse<void>> {
     // findOne scopes the store to the authenticated user's business
     await this.findOne(id, businessId);
 
@@ -252,6 +252,6 @@ export class StoresService {
       business_id: businessId,
     });
 
-    return successResponse('Store deleted successfully', null);
+    return successResponse('Store deleted successfully');
   }
 }

@@ -30,6 +30,8 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { UserRolePermissions } from '../../auth/decorators/role_permission.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { AuditLog } from '../../observability/logging/audit_logs/entities/audit_log.entity';
+import { Stock } from '../stocks/entities/stock.entity';
+import { StockMovement } from '../stock_movements/entities/stock_movement.entity';
 
 @Controller('products')
 export class ProductsController {
@@ -52,7 +54,7 @@ export class ProductsController {
         }),
     )
     files?: Express.Multer.File[],
-  ): Promise<ApiResponse<Product>> {
+  ): Promise<ApiResponse<void>> {
     return this.productsService.create(createProductDto, currentUser, files);
   }
 
@@ -116,7 +118,7 @@ export class ProductsController {
     @Body() updateProductDto: UpdateProductDto,
     @CurrentUser() currentUser: AuthenticatedUser,
     @UploadedFiles() files?: Express.Multer.File[],
-  ): Promise<ApiResponse<Product>> {
+  ): Promise<ApiResponse<void>> {
     return this.productsService.update(
       id,
       updateProductDto,
@@ -130,7 +132,7 @@ export class ProductsController {
   remove(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() currentUser: AuthenticatedUser,
-  ): Promise<ApiResponse<null>> {
+  ): Promise<ApiResponse<void>> {
     return this.productsService.remove(id, currentUser);
   }
 
@@ -152,7 +154,7 @@ export class ProductsController {
   findCurrentStock(
     @CurrentUser() user: AuthenticatedUser,
     @Param('productId') productId: string,
-  ) {
+  ): Promise<ApiResponse<Stock>> {
     return this.productsService.findCurrentProductStock(productId, user);
   }
 
@@ -168,7 +170,7 @@ export class ProductsController {
   findProductStockHistory(
     @CurrentUser() user: AuthenticatedUser,
     @Param('productId') productId: string,
-  ) {
+  ): Promise<ApiResponse<StockMovement[]>> {
     return this.productsService.findProductStockHistory(productId, user);
   }
 }

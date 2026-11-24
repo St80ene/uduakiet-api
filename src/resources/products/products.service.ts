@@ -83,7 +83,7 @@ export class ProductsService {
     createProductDto: CreateProductDto,
     user: AuthenticatedUser,
     files?: Express.Multer.File[],
-  ): Promise<ApiResponse<Product>> {
+  ): Promise<ApiResponse<void>> {
     const { storeId, businessId } = user;
     const queryRunner = this.dataSource.createQueryRunner();
 
@@ -175,11 +175,11 @@ export class ProductsService {
         default_reorder_point: createProductDto.default_reorder_point ?? 5,
       });
 
-      const savedProduct = await queryRunner.manager.save(Product, product);
+      await queryRunner.manager.save(Product, product);
 
       await queryRunner.commitTransaction();
 
-      return successResponse('Product created successfully', savedProduct);
+      return successResponse('Product created successfully');
     } catch (error) {
       await queryRunner.rollbackTransaction();
 
@@ -328,7 +328,7 @@ export class ProductsService {
     updateProductDto: UpdateProductDto,
     user: AuthenticatedUser,
     files?: Express.Multer.File[],
-  ): Promise<ApiResponse<Product>> {
+  ): Promise<ApiResponse<void>> {
     const queryRunner = this.dataSource.createQueryRunner();
 
     await queryRunner.connect();
@@ -438,7 +438,7 @@ export class ProductsService {
 
       await queryRunner.commitTransaction();
 
-      return successResponse('Product updated successfully', updatedProduct);
+      return successResponse('Product updated successfully');
     } catch (error) {
       await queryRunner.rollbackTransaction();
 
@@ -468,7 +468,7 @@ export class ProductsService {
   async remove(
     id: string,
     user: AuthenticatedUser,
-  ): Promise<ApiResponse<null>> {
+  ): Promise<ApiResponse<void>> {
     try {
       const product = await this.productRepository.findOne({
         where: {
@@ -516,7 +516,7 @@ export class ProductsService {
         },
       });
 
-      return successResponse('Product removed successfully', null);
+      return successResponse('Product removed successfully');
     } catch (error) {
       if (error instanceof NotFoundException) {
         throw error;

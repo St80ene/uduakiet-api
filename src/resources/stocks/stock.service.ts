@@ -57,7 +57,7 @@ export class StocksService {
   async create(
     payload: CreateStockDto,
     user: AuthenticatedUser,
-  ): Promise<ApiResponse<Stock>> {
+  ): Promise<ApiResponse<void>> {
     const { businessId, storeId, id } = user;
     const { product_id, initial_quantity, direction } = payload;
     const initialUnitCost = (
@@ -143,7 +143,7 @@ export class StocksService {
       await manager.save(StockMovement, stock_movement_ledger);
 
       await queryRunner.commitTransaction();
-      return successResponse('Stock created successfully', stock);
+      return successResponse('Stock created successfully');
     } catch (error) {
       await queryRunner.rollbackTransaction();
       throw error;
@@ -155,7 +155,7 @@ export class StocksService {
   async update(
     payload: UpdateStockDto,
     user: AuthenticatedUser,
-  ): Promise<ApiResponse<Stock>> {
+  ): Promise<ApiResponse<void>> {
     const { businessId, storeId, id: userId } = user;
     const { product_id, physical_quantity, reason } = payload;
 
@@ -255,7 +255,6 @@ export class StocksService {
 
         return successResponse(
           'Stock count matches the system quantity. No adjustment was made.',
-          stock,
         );
       }
 
@@ -356,7 +355,6 @@ export class StocksService {
 
       return successResponse(
         'Stock level adjusted successfully via manual count.',
-        stock,
       );
     } catch (error) {
       if (queryRunner.isTransactionActive) {

@@ -8,6 +8,8 @@ import { NotificationsGateway } from '../../common/Gateways/notification.gateway
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { UserRolePermissions } from '../../auth/decorators/role_permission.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
+import { ApiResponse } from '../../common/utils/response.utils';
+import { Notifications } from './entities/notification.entity';
 
 @Controller('notifications')
 export class NotificationsController {
@@ -29,7 +31,16 @@ export class NotificationsController {
     @CurrentUser() { id }: AuthenticatedUser,
     @Query() paginationQuery: NotificationPaginationQueryDto,
     @CurrentUser() user: AuthenticatedUser,
-  ) {
+  ): Promise<
+    ApiResponse<{
+      notifications: Notifications[];
+      meta: {
+        limit: number;
+        nextCursor: string | null;
+        hasNextPage: boolean;
+      };
+    }>
+  > {
     return this.notificationsService.findAllForRecipient(
       id,
       paginationQuery,
@@ -59,7 +70,9 @@ export class NotificationsController {
   ])
   @UserRolePermissions([UserPermission.NOTIFICATION_UPDATE_READ_ALL])
   @Patch('read-all')
-  markAllAsRead(@CurrentUser() { id }: AuthenticatedUser) {
+  markAllAsRead(
+    @CurrentUser() { id }: AuthenticatedUser,
+  ): Promise<ApiResponse<void>> {
     return this.notificationsService.markAllAsRead(id);
   }
 
@@ -75,7 +88,7 @@ export class NotificationsController {
   markAsRead(
     @Param('id') id: string,
     @CurrentUser() { id: userId }: AuthenticatedUser,
-  ) {
+  ): Promise<ApiResponse<void>> {
     return this.notificationsService.markAsRead(id, userId);
   }
 }

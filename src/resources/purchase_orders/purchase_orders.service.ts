@@ -462,7 +462,7 @@ export class PurchaseOrdersService {
     updatePoDto: UpdatePurchaseOrderDto,
     businessId: string,
     storeId?: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     const queryRunner = this.dataSource.createQueryRunner();
 
     await queryRunner.connect();
@@ -613,13 +613,7 @@ export class PurchaseOrdersService {
 
       await queryRunner.commitTransaction();
 
-      // 10. Return updated purchase order
-      const freshRecord = await this.findOne(id, businessId, storeId);
-
-      return successResponse(
-        'Purchase order updated successfully.',
-        freshRecord.data,
-      );
+      return successResponse('Purchase order updated successfully.');
     } catch (error) {
       await queryRunner.rollbackTransaction();
 
@@ -639,7 +633,7 @@ export class PurchaseOrdersService {
     businessId: string,
     receivedById: string,
     storeId?: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     const queryRunner = this.dataSource.createQueryRunner();
 
     await queryRunner.connect();
@@ -869,17 +863,9 @@ export class PurchaseOrdersService {
 
       await manager.save(PurchaseOrder, purchaseOrder);
 
-      const updatedPurchaseOrder = await manager.findOne(PurchaseOrder, {
-        where: { id: purchaseOrder.id },
-        relations: { items: true, supplier: true, store: true },
-      });
-
       await queryRunner.commitTransaction();
 
-      return successResponse(
-        'Purchase order received successfully.',
-        updatedPurchaseOrder!,
-      );
+      return successResponse('Purchase order received successfully.');
     } catch (error) {
       await queryRunner.rollbackTransaction();
 
@@ -913,7 +899,7 @@ export class PurchaseOrdersService {
           id,
           business_id: businessId,
         },
-        // lock: { mode: 'pessimistic_write' },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!purchaseOrder) {
@@ -1081,22 +1067,24 @@ export class PurchaseOrdersService {
     id: string,
     businessId: string,
     submittedById: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
-    return this.transitionPurchaseOrder(
+  ): Promise<ApiResponse<void>> {
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       submittedById,
       PurchaseOrderStatus.DRAFT,
       PurchaseOrderStatus.PENDING_APPROVAL,
     );
+
+    return successResponse('Purchase Order submitted for approval');
   }
 
   async approve(
     id: string,
     businessId: string,
     approvedById: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
-    return this.transitionPurchaseOrder(
+  ): Promise<ApiResponse<void>> {
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       approvedById,
@@ -1104,20 +1092,24 @@ export class PurchaseOrdersService {
       PurchaseOrderStatus.APPROVED,
       { approved_by_id: approvedById },
     );
+
+    return successResponse('Purchase Order approved');
   }
 
   async markAsSentToSupplier(
     id: string,
     businessId: string,
     sentById: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
-    return this.transitionPurchaseOrder(
+  ): Promise<ApiResponse<void>> {
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       sentById,
       PurchaseOrderStatus.APPROVED,
       PurchaseOrderStatus.SENT_TO_SUPPLIER,
     );
+
+    return successResponse('Purchase Order sent to supplier');
   }
 
   async reject(
@@ -1125,7 +1117,7 @@ export class PurchaseOrdersService {
     businessId: string,
     rejectedById: string,
     reason: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     if (!reason?.trim()) {
       throw new BadRequestException('Rejection reason is required');
     }
@@ -1140,7 +1132,7 @@ export class PurchaseOrdersService {
     //     rejection_reason: reason.trim(),
     //   },
     // });
-    return this.transitionPurchaseOrder(
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       rejectedById,
@@ -1150,6 +1142,8 @@ export class PurchaseOrdersService {
       //   rejection_reason: reason.trim(),
       // }
     );
+
+    return successResponse('Purchase Order rejected by Admin');
   }
 
   async cancel(
@@ -1158,7 +1152,7 @@ export class PurchaseOrdersService {
     cancelledById: string,
     reason: string,
     supplier_cancellation_confirmed = false,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     if (!reason?.trim()) {
       throw new BadRequestException('Cancellation reason is required');
     }
@@ -1185,7 +1179,7 @@ export class PurchaseOrdersService {
       throw new BadRequestException('This purchase order cannot be cancelled');
     }
 
-    return this.transitionPurchaseOrder(
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       cancelledById,
@@ -1195,6 +1189,8 @@ export class PurchaseOrdersService {
       //   cancellation_reason: reason.trim(),
       // },
     );
+
+    return successResponse('Purchase Order cancelled');
   }
 
   private async transitionPurchaseOrder(

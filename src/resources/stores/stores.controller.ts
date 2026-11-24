@@ -63,7 +63,7 @@ export class StoresController {
   create(
     @Body() createStoreDto: CreateStoreDto,
     @CurrentUser() { businessId }: AuthenticatedUser,
-  ): Promise<ApiResponse<Store>> {
+  ): Promise<ApiResponse<void>> {
     return this.storesService.create(createStoreDto, businessId);
   }
 
@@ -74,7 +74,7 @@ export class StoresController {
     @Param('id') id: string,
     @CurrentUser() { businessId }: AuthenticatedUser,
     @Body() updateStoreDto: UpdateStoreDto,
-  ): Promise<ApiResponse<Store>> {
+  ): Promise<ApiResponse<void>> {
     return this.storesService.update(id, businessId, updateStoreDto);
   }
 
@@ -84,7 +84,7 @@ export class StoresController {
   remove(
     @Param('id') id: string,
     @CurrentUser() { businessId }: AuthenticatedUser,
-  ): Promise<ApiResponse<null>> {
+  ): Promise<ApiResponse<void>> {
     return this.storesService.remove(id, businessId);
   }
 }

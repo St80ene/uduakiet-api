@@ -70,7 +70,7 @@ export class CategoriesController {
   create(
     @Body() createCategoryDto: CreateCategoryDto,
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<ApiResponse<Category>> {
+  ): Promise<ApiResponse<void>> {
     return this.categoriesService.create(createCategoryDto, user.businessId);
   }
 
@@ -84,7 +84,7 @@ export class CategoriesController {
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
     @Body() updateCategoryDto: UpdateCategoryDto,
-  ): Promise<ApiResponse<Category>> {
+  ): Promise<ApiResponse<void>> {
     return this.categoriesService.update(
       id,
       user.businessId,

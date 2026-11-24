@@ -31,7 +31,7 @@ export class CategoriesService {
   async create(
     createCategoryDto: CreateCategoryDto,
     businessId: string,
-  ): Promise<ApiResponse<Category>> {
+  ): Promise<ApiResponse<void>> {
     const { name, description } = createCategoryDto;
 
     // Verify that the business exists
@@ -64,9 +64,9 @@ export class CategoriesService {
       business,
     });
 
-    const savedCategory = await this.categoryRepository.save(category);
+    await this.categoryRepository.save(category);
 
-    return successResponse('Category created successfully', savedCategory);
+    return successResponse('Category created successfully');
   }
 
   async findAll(
@@ -154,7 +154,7 @@ export class CategoriesService {
     id: string,
     businessId: string,
     updateCategoryDto: UpdateCategoryDto,
-  ): Promise<ApiResponse<Category>> {
+  ): Promise<ApiResponse<void>> {
     const { data: category } = await this.findOne(id, businessId);
 
     if (!category) {
@@ -185,8 +185,8 @@ export class CategoriesService {
       category.description = description;
     }
 
-    const savedCategory = await this.categoryRepository.save(category);
-    return successResponse('Category updated successfully', savedCategory);
+    await this.categoryRepository.save(category);
+    return successResponse('Category updated successfully');
   }
 
   // async remove(id: string, businessId: string): Promise<ApiResponse<null>> {

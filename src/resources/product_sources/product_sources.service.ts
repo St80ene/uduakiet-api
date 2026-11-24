@@ -43,35 +43,11 @@ export class ProductSourcesService {
    * Converts a major-unit monetary amount received from the API
    * into minor units for database storage.
    */
-  private convertCostPriceToMinorUnits(
-    amount: string,
-    currency: string,
-  ): string {
-    try {
-      const minorAmount = MoneyUtil.toMinorUnits(amount, currency);
-
-      if (minorAmount < 0n) {
-        throw new BadRequestException('Cost price cannot be negative.');
-      }
-
-      return minorAmount.toString();
-    } catch (error) {
-      if (error instanceof HttpException) {
-        throw error;
-      }
-
-      throw new BadRequestException(
-        error instanceof Error
-          ? error.message
-          : 'Invalid cost price or business currency.',
-      );
-    }
-  }
 
   async create(
     businessId: string,
     createProductSourceDto: CreateProductSourceDto,
-  ): Promise<ApiResponse<ProductSource>> {
+  ): Promise<ApiResponse<void>> {
     const {
       product_id,
       supplier_id,
@@ -106,7 +82,7 @@ export class ProductSourcesService {
         throw new BadRequestException('A valid cost price is required.');
       }
 
-      const costPriceMinor = this.convertCostPriceToMinorUnits(
+      const costPriceMinor = MoneyUtil.convertCostPriceToMinorUnits(
         cost_price,
         business.currency,
       );
@@ -180,17 +156,11 @@ export class ProductSourcesService {
         is_primary,
       });
 
-      const savedProductSource = await manager.save(
-        ProductSource,
-        productSource,
-      );
+      await manager.save(ProductSource, productSource);
 
       await queryRunner.commitTransaction();
 
-      return successResponse(
-        'Supplier and Product link created successfully.',
-        savedProductSource,
-      );
+      return successResponse('Supplier and Product link created successfully.');
     } catch (error) {
       await queryRunner.rollbackTransaction();
 
@@ -305,7 +275,7 @@ export class ProductSourcesService {
   async update(
     id: string,
     updateProductSourceDto: UpdateProductSourceDto,
-  ): Promise<ApiResponse<ProductSource>> {
+  ): Promise<ApiResponse<void>> {
     const queryRunner = this.dataSource.createQueryRunner();
 
     await queryRunner.connect();
@@ -359,7 +329,7 @@ export class ProductSourcesService {
           throw new BadRequestException('A valid cost price is required.');
         }
 
-        productSource.cost_price = this.convertCostPriceToMinorUnits(
+        productSource.cost_price = MoneyUtil.convertCostPriceToMinorUnits(
           cost_price,
           business.currency,
         );
@@ -391,17 +361,11 @@ export class ProductSourcesService {
         productSource.supplier_id = supplier_id;
       }
 
-      const savedProductSource = await manager.save(
-        ProductSource,
-        productSource,
-      );
+      await manager.save(ProductSource, productSource);
 
       await queryRunner.commitTransaction();
 
-      return successResponse(
-        'Product Source updated successfully.',
-        savedProductSource,
-      );
+      return successResponse('Product Source updated successfully.');
     } catch (error) {
       await queryRunner.rollbackTransaction();
 
@@ -417,7 +381,7 @@ export class ProductSourcesService {
     }
   }
 
-  async remove(id: string): Promise<ApiResponse<null>> {
+  async remove(id: string): Promise<ApiResponse<void>> {
     const { data: productSource } = await this.findOne(id);
 
     if (!productSource) {
@@ -426,6 +390,6 @@ export class ProductSourcesService {
 
     await this.productSourceRepository.softRemove(productSource);
 
-    return successResponse('Product Source deleted successfully.', null);
+    return successResponse('Product Source deleted successfully.');
   }
 }
