@@ -77,6 +77,87 @@ export interface getInventoryOverviewResponse {
   meta: PaginationMeta;
 }
 
+export interface ReportDashboardMetrics {
+  inventory: {
+    total_products: number;
+    total_stock: number;
+    low_stock: number;
+    out_of_stock: number;
+  };
+  procurement: {
+    total_orders: number;
+    pending_approval: number;
+    outstanding_orders: number;
+  };
+}
+
+export interface getStockAttentionReportReponse {
+  products: {
+    product_name: string;
+    sku: string;
+    current_quantity: number;
+    reorder_point: number;
+    status: string;
+  }[];
+  summary: {
+    total: number;
+    low_stock: number;
+    out_of_stock: number;
+  };
+  meta: PaginationMeta;
+}
+
+export interface StockMovementReportResponse {
+  movements: any[];
+  summary: {
+    total_movements: number;
+    total_in: number;
+    total_out: number;
+  };
+  meta: PaginationMeta;
+}
+
+export interface PurchaseOverviewResponse {
+  orders: {
+    items_count: number;
+    total_estimated_cost: string;
+    purchase_order_id: string;
+    po_number: string;
+    status: string;
+    created_at: Date | string;
+    supplier_id: string | null;
+    supplier_name: string | null;
+    store_id: string | null;
+    store_name: string | null;
+  }[];
+  summary: {
+    total_orders: number;
+    pending_approval: number;
+    outstanding_orders: number;
+    status_distribution: Record<string, number>;
+  };
+  meta: PaginationMeta;
+}
+
+export interface InventoryTrend {
+  interval: 'day' | 'week' | 'month';
+  trends: {
+    period: string;
+    stock_in: number;
+    stock_out: number;
+    movement_count: number;
+  }[];
+}
+
+export interface ProcurementTrend {
+  interval: 'day' | 'week' | 'month';
+  trends: {
+    period: string;
+    order_count: number;
+    estimated_procurement_value: string;
+  }[];
+}
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -99,7 +180,11 @@ export class ReportsService {
    * ============================================================
    */
 
-  private getPagination(query: ReportQuery) {
+  private getPagination(query: ReportQuery): {
+    page: number;
+    limit: number;
+    skip: number;
+  } {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
 
@@ -130,7 +215,7 @@ export class ReportsService {
     qb: SelectQueryBuilder<any>,
     alias: string,
     query: ReportQuery,
-  ) {
+  ): SelectQueryBuilder<any> {
     if (query.start_date) {
       qb.andWhere(`${alias}.created_at >= :startDate`, {
         startDate: query.start_date,
@@ -179,7 +264,10 @@ export class ReportsService {
    * Does not return detailed report records.
    */
 
-  async getDashboardMetrics(businessId: string, storeId?: string) {
+  async getDashboardMetrics(
+    businessId: string,
+    storeId?: string,
+  ): Promise<ApiResponse<ReportDashboardMetrics>> {
     const stockQuery = this.stockRepository
       .createQueryBuilder('stock')
       .innerJoin(
@@ -375,7 +463,10 @@ export class ReportsService {
    * Combines low-stock and out-of-stock products.
    */
 
-  async getStockAttentionReport(businessId: string, query: ReportQuery) {
+  async getStockAttentionReport(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<getStockAttentionReportReponse>> {
     const { page, limit, skip } = this.getPagination(query);
 
     const qb = this.productRepository
@@ -463,7 +554,10 @@ export class ReportsService {
    * Historical inventory ledger.
    */
 
-  async getStockMovementReport(businessId: string, query: ReportQuery) {
+  async getStockMovementReport(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<StockMovementReportResponse>> {
     const { page, limit, skip } = this.getPagination(query);
 
     const qb = this.stockMovementRepository
@@ -583,7 +677,10 @@ export class ReportsService {
    * expected delivery dates are reliably stored.
    */
 
-  async getPurchaseOrderOverview(businessId: string, query: ReportQuery) {
+  async getPurchaseOrderOverview(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<PurchaseOverviewResponse>> {
     const { page, limit, skip } = this.getPagination(query);
 
     const qb = this.purchaseOrderRepository
@@ -711,10 +808,13 @@ export class ReportsService {
    * Aggregates historical stock movement activity.
    */
 
-  async getInventoryTrends(businessId: string, query: ReportQuery) {
+  async getInventoryTrends(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<InventoryTrend>> {
     const interval = query.interval ?? 'month';
 
-    const bucket = this.getDateBucket('movement', interval);
+    const bucket: string = this.getDateBucket('movement', interval);
 
     const qb = this.stockMovementRepository
       .createQueryBuilder('movement')
@@ -750,7 +850,12 @@ export class ReportsService {
       .addSelect('COUNT(movement.id)', 'movement_count')
       .groupBy(bucket)
       .orderBy('period', 'ASC')
-      .getRawMany();
+      .getRawMany<{
+        stock_in: string | number;
+        stock_out: string | number;
+        movement_count: string | number;
+        period: string;
+      }>();
 
     return successResponse('Inventory trends retrieved successfully.', {
       interval,
@@ -771,7 +876,10 @@ export class ReportsService {
    * Historical purchase order creation activity.
    */
 
-  async getProcurementTrends(businessId: string, query: ReportQuery) {
+  async getProcurementTrends(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<ProcurementTrend>> {
     const interval = query.interval ?? 'month';
 
     const bucket = this.getDateBucket('po', interval);
@@ -803,7 +911,11 @@ export class ReportsService {
       )
       .groupBy(bucket)
       .orderBy('period', 'ASC')
-      .getRawMany();
+      .getRawMany<{
+        period: string;
+        order_count: string | number;
+        estimated_procurement_value: string | number;
+      }>();
 
     return successResponse('Procurement trends retrieved successfully.', {
       interval,

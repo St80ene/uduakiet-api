@@ -57,7 +57,9 @@ export class NotificationsController {
   ])
   @UserRolePermissions([UserPermission.NOTIFICATION_UNREAD_COUNT])
   @Get('unread-count')
-  getUnreadCount(@CurrentUser() { id: userId }: AuthenticatedUser) {
+  getUnreadCount(
+    @CurrentUser() { id: userId }: AuthenticatedUser,
+  ): Promise<ApiResponse<{ unread_count: number }>> {
     return this.notificationsService.getUnreadCount(userId);
   }
 

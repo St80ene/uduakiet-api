@@ -1,7 +1,12 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 
 import {
   getInventoryOverviewResponse,
+  getStockAttentionReportReponse,
+  InventoryTrend,
+  ProcurementTrend,
+  PurchaseOverviewResponse,
+  ReportDashboardMetrics,
   type ReportQuery,
   ReportsService,
 } from './reports.service';
@@ -27,7 +32,7 @@ export class ReportsController {
   @Get('dashboard')
   getDashboardMetrics(
     @CurrentUser() { businessId, storeId }: AuthenticatedUser,
-  ) {
+  ): Promise<ApiResponse<ReportDashboardMetrics>> {
     return this.reportsService.getDashboardMetrics(businessId, storeId);
   }
 
@@ -54,8 +59,8 @@ export class ReportsController {
   @Get('inventory/stock-attention')
   getStockAttentionReport(
     @CurrentUser() { businessId }: AuthenticatedUser,
-    @Query() query,
-  ) {
+    @Query() query: ReportQuery,
+  ): Promise<ApiResponse<getStockAttentionReportReponse>> {
     return this.reportsService.getStockAttentionReport(businessId, query);
   }
 
@@ -68,7 +73,7 @@ export class ReportsController {
   @Get('inventory/stock-movements')
   getStockMovementReport(
     @CurrentUser() { businessId }: AuthenticatedUser,
-    @Query() query,
+    @Query() query: ReportQuery,
   ) {
     return this.reportsService.getStockMovementReport(businessId, query);
   }
@@ -82,8 +87,8 @@ export class ReportsController {
   @Get('procurement/overview')
   getPurchaseOrderOverview(
     @CurrentUser() { businessId }: AuthenticatedUser,
-    @Query() query,
-  ) {
+    @Query() query: ReportQuery,
+  ): Promise<ApiResponse<PurchaseOverviewResponse>> {
     return this.reportsService.getPurchaseOrderOverview(businessId, query);
   }
 
@@ -96,8 +101,8 @@ export class ReportsController {
   @Get('analytics/inventory-trends')
   getInventoryTrends(
     @CurrentUser() { businessId }: AuthenticatedUser,
-    @Query() query,
-  ) {
+    @Query() query: ReportQuery,
+  ): Promise<ApiResponse<InventoryTrend>> {
     return this.reportsService.getInventoryTrends(businessId, query);
   }
 
@@ -110,8 +115,8 @@ export class ReportsController {
   @Get('analytics/procurement-trends')
   getProcurementTrends(
     @CurrentUser() { businessId }: AuthenticatedUser,
-    @Query() query,
-  ) {
+    @Query() query: ReportQuery,
+  ): Promise<ApiResponse<ProcurementTrend>> {
     return this.reportsService.getProcurementTrends(businessId, query);
   }
 }

@@ -62,7 +62,7 @@ export class UsersController {
         }),
     )
     file?: Express.Multer.File,
-  ): Promise<ApiResponse<User | null>> {
+  ): Promise<ApiResponse<null>> {
     return this.usersService.create(createUserDto, currentUser, file);
   }
 

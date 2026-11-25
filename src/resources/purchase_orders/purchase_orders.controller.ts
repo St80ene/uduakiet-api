@@ -19,7 +19,10 @@ import {
   UpdatePurchaseOrderDto,
 } from './dto/update-purchase_order.dto';
 
-import { PurchaseOrdersService } from './purchase_orders.service';
+import {
+  type getProductPurchaseHistoryResponse,
+  PurchaseOrdersService,
+} from './purchase_orders.service';
 
 import {
   PaginationMeta,
@@ -109,7 +112,7 @@ export class PurchaseOrdersController {
     @Param('productId') productId: string,
     @CurrentUser() { businessId, storeId }: AuthenticatedUser,
     @Query() query: PurchaseOrderPaginationQueryDto,
-  ) {
+  ): getProductPurchaseHistoryResponse {
     return this.poService.getProductPurchaseHistory(
       productId,
       businessId,

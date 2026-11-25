@@ -21,6 +21,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { ApiResponse } from '../../common/utils/response.utils';
 import { Supplier } from './entities/supplier.entity';
 import { PaginationMeta } from '../../common/dto/pagination-query.dto';
+import { DashboardCard } from '../dashboard/interfaces/initial_interface';
 
 @Controller('suppliers')
 export class SuppliersController {
@@ -61,7 +62,7 @@ export class SuppliersController {
   @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN])
   @UserRolePermissions([UserPermission.SUPPLIER_READ])
   @Get('metrics')
-  getSupplierMetrics() {
+  getSupplierMetrics(): Promise<ApiResponse<DashboardCard[]>> {
     return this.suppliersService.getSupplierMetrics();
   }
 
@@ -73,7 +74,7 @@ export class SuppliersController {
   ])
   @UserRolePermissions([UserPermission.SUPPLIER_READ])
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id') id: string): Promise<ApiResponse<Supplier>> {
     return this.suppliersService.findOne(id);
   }
 
@@ -88,14 +89,14 @@ export class SuppliersController {
   update(
     @Param('id') id: string,
     @Body() updateSupplierDto: UpdateSupplierDto,
-  ) {
+  ): Promise<ApiResponse<void>> {
     return this.suppliersService.update(id, updateSupplierDto);
   }
 
   @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN])
   @UserRolePermissions([UserPermission.SUPPLIER_DELETE])
   @Delete(':id')
-  remove(@Param('id') id: string) {
+  remove(@Param('id') id: string): Promise<ApiResponse<void>> {
     return this.suppliersService.remove(id);
   }
 }
