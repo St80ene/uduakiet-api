@@ -1,4 +1,4 @@
-import { QueryRunner } from 'typeorm';
+import { In, QueryRunner } from 'typeorm';
 import { UserPermission } from '../../common/enum/user_permission.enum';
 import { UserRole } from '../../common/enum/user_role.enum';
 import { Permission } from '../../auth/entities/permission.entity';
@@ -240,7 +240,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
       NOTIFICATION_READ_ALL,
       NOTIFICATION_UPDATE_READ_ALL,
       NOTIFICATION_READ_ONE,
-    ],
+    ] as UserPermission[],
   },
 
   // ============================================================
@@ -285,23 +285,51 @@ export async function seedGlobalPermissionsAndRoles(
   const rolePermissionRepository =
     queryRunner.manager.getRepository(RolePermissions);
 
-  // 1. Permissions are global: create only the ones that don't exist yet
+  // 1. Ensure all global permissions exist.
   const existingPermissions = await permissionRepository.find();
-  const byName = new Map(existingPermissions.map((p) => [p.name, p]));
+
+  const byName = new Map(
+    existingPermissions.map((permission) => [permission.name, permission]),
+  );
 
   const missingPermissions = All_Permissions.filter(
     (name) => !byName.has(name),
   ).map((name) =>
-    permissionRepository.create({ name, description: describe(name) }),
+    permissionRepository.create({
+      name,
+      description: describe(name),
+    }),
   );
-  if (missingPermissions.length) {
-    const saved = await permissionRepository.save(missingPermissions);
-    saved.forEach((p) => byName.set(p.name, p));
+
+  if (missingPermissions.length > 0) {
+    const savedPermissions =
+      await permissionRepository.save(missingPermissions);
+
+    for (const permission of savedPermissions) {
+      byName.set(permission.name, permission);
+    }
   }
 
-  // 2. Roles for this business: check if role exists for this business before saving
+  // 2. Validate that every configured permission exists.
+  // This prevents silently assigning incomplete role configurations.
   const roles: Role[] = [];
+
   for (const definition of ROLE_DEFINITIONS) {
+    const desiredPermissions = Unique_Permissions(definition.permissions);
+
+    const desiredPermissionIds = desiredPermissions.map((name) => {
+      const permission = byName.get(name);
+
+      if (!permission) {
+        throw new Error(
+          `Permission "${name}" is missing while configuring role "${definition.name}".`,
+        );
+      }
+
+      return permission.id;
+    });
+
+    // 3. Find or create the role for this business.
     let role = await roleRepository.findOne({
       where: {
         name: definition.name,
@@ -310,28 +338,53 @@ export async function seedGlobalPermissionsAndRoles(
     });
 
     if (!role) {
-      role = await roleRepository.save(
-        roleRepository.create({
-          name: definition.name,
-          description: definition.description,
-          business_id: businessId,
-          is_system: true,
-        }),
-      );
+      role = roleRepository.create({
+        name: definition.name,
+        description: definition.description,
+        business_id: businessId,
+        is_system: true,
+      });
+
+      role = await roleRepository.save(role);
+    } else {
+      // Keep existing role IDs but synchronize system metadata.
+      let roleChanged = false;
+
+      if (role.description !== definition.description) {
+        role.description = definition.description;
+        roleChanged = true;
+      }
+
+      if (!role.is_system) {
+        role.is_system = true;
+        roleChanged = true;
+      }
+
+      if (roleChanged) {
+        role = await roleRepository.save(role);
+      }
     }
+
     roles.push(role);
 
-    // 3. Sync permissions for this role safely to avoid junction table unique constraint violations
+    // 4. Retrieve existing role-permission relationships.
     const existingRolePermissions = await rolePermissionRepository.find({
-      where: { role_id: role.id },
+      where: {
+        role_id: role.id,
+      },
     });
-    const existingPermissionIds = new Set(
-      existingRolePermissions.map((rp) => rp.permission_id),
+
+    const desiredPermissionIdSet = new Set(desiredPermissionIds);
+
+    const existingPermissionIdSet = new Set(
+      existingRolePermissions.map(
+        (rolePermission) => rolePermission.permission_id,
+      ),
     );
 
-    const missingRolePermissions = [...new Set(definition.permissions)]
-      .map((name) => byName.get(name)!.id)
-      .filter((permissionId) => !existingPermissionIds.has(permissionId)) // Only add missing junctions
+    // 5. Identify permissions that must be added.
+    const missingRolePermissions = desiredPermissionIds
+      .filter((permissionId) => !existingPermissionIdSet.has(permissionId))
       .map((permissionId) =>
         rolePermissionRepository.create({
           role_id: role.id,
@@ -339,8 +392,25 @@ export async function seedGlobalPermissionsAndRoles(
         }),
       );
 
-    if (missingRolePermissions.length) {
+    // 6. Identify obsolete permissions that must be removed.
+    const obsoletePermissionIds = existingRolePermissions
+      .filter(
+        (rolePermission) =>
+          !desiredPermissionIdSet.has(rolePermission.permission_id),
+      )
+      .map((rolePermission) => rolePermission.permission_id);
+
+    // 7. Apply additions.
+    if (missingRolePermissions.length > 0) {
       await rolePermissionRepository.save(missingRolePermissions);
+    }
+
+    // 8. Apply removals.
+    if (obsoletePermissionIds.length > 0) {
+      await rolePermissionRepository.delete({
+        role_id: role.id,
+        permission_id: In(obsoletePermissionIds),
+      });
     }
   }
 
