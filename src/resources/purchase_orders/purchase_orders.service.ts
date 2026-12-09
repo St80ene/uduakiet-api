@@ -43,6 +43,11 @@ import { randomUUID } from 'node:crypto';
 import { Business } from '../business/entities/business.entity';
 import { MoneyUtil } from '../../common/utils/money.utils';
 import { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import {
+  Idempotency,
+  IdempotencyStatus,
+} from '../idempotency/entities/idempotency.entity';
+// import { createHash } from 'node:crypto';
 
 export interface IProductPurchaseHistory {
   purchase_order_id: string;
@@ -79,7 +84,29 @@ export class PurchaseOrdersService {
     creatorId: string,
     businessId: string,
     storeId: string,
+    idempotencyKey: string,
   ): Promise<ApiResponse<null>> {
+    const { items } = createPoDto;
+
+    if (!businessId) {
+      throw new BadRequestException('Business is required.');
+    }
+
+    if (!storeId) {
+      throw new BadRequestException('A destination store is required.');
+    }
+
+    if (!items?.length) {
+      throw new BadRequestException(
+        'A purchase order must contain at least one item.',
+      );
+    }
+
+    if (!idempotencyKey)
+      throw new BadRequestException(
+        'This request must contain idempotency key',
+      );
+
     const queryRunner = this.dataSource.createQueryRunner();
 
     await queryRunner.connect();
@@ -87,21 +114,6 @@ export class PurchaseOrdersService {
 
     try {
       const manager = queryRunner.manager;
-      const { items } = createPoDto;
-
-      if (!businessId) {
-        throw new BadRequestException('Business is required.');
-      }
-
-      if (!storeId) {
-        throw new BadRequestException('A destination store is required.');
-      }
-
-      if (!items?.length) {
-        throw new BadRequestException(
-          'A purchase order must contain at least one item.',
-        );
-      }
 
       // Validate business and retrieve its currency.
       const business = await manager.findOne(Business, {
@@ -110,6 +122,39 @@ export class PurchaseOrdersService {
 
       if (!business) {
         throw new NotFoundException('Business not found.');
+      }
+
+      // Validate creator.
+      const creator = await manager.findOne(User, {
+        where: { id: creatorId, business_id: businessId },
+      });
+
+      if (!creator) {
+        throw new NotFoundException('Authorized creator not found.');
+      }
+
+      // Validate destination store.
+      const store = await manager.findOne(Store, {
+        where: { id: storeId, business_id: businessId },
+      });
+
+      if (!store) {
+        throw new NotFoundException('Store not found.');
+      }
+
+      // Check if this request has been handled before, using the idempotency key
+      const existing_idempotency_key = await manager.findOne(Idempotency, {
+        where: { business_id: businessId, status: IdempotencyStatus.COMPLETED },
+      });
+
+      if (existing_idempotency_key) {
+        // compare payload hash
+        // const payload_hash = createHash('sha256')
+        //   .update(JSON.stringify(CreatePurchaseOrderDto))
+        //   .digest('hex');
+        // if (!payload_hash) {
+        // }
+        // return successResponse('Purchase order has been already processed');
       }
 
       const currency = business.currency;
@@ -129,24 +174,6 @@ export class PurchaseOrdersService {
         throw new BadRequestException(
           'Duplicate products found in line items.',
         );
-      }
-
-      // Validate creator.
-      const creator = await manager.findOne(User, {
-        where: { id: creatorId, business_id: businessId },
-      });
-
-      if (!creator) {
-        throw new NotFoundException('Authorized creator not found.');
-      }
-
-      // Validate destination store.
-      const store = await manager.findOne(Store, {
-        where: { id: storeId, business_id: businessId },
-      });
-
-      if (!store) {
-        throw new NotFoundException('Store not found.');
       }
 
       // Validate products.

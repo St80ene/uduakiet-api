@@ -7,6 +7,7 @@ import {
 } from 'typeorm';
 
 import { AuditLogAction, AuditLogEntity } from '../common/enum/audit_log.enum';
+import { IdempotencyStatus } from '../resources/idempotency/entities/idempotency.entity';
 
 export class InitialSchema1783699991545 implements MigrationInterface {
   name = 'InitialSchema1783699991545';
@@ -1896,6 +1897,75 @@ export class InitialSchema1783699991545 implements MigrationInterface {
         ],
       }),
       true,
+    );
+
+    await queryRunner.createTable(
+      new Table({
+        name: 'idempotencies',
+        columns: [
+          {
+            name: 'id',
+            type: 'varchar',
+            length: '36',
+            isPrimary: true,
+          },
+          {
+            name: 'business_id',
+            type: 'varchar',
+            length: '36',
+          },
+          {
+            name: 'idempotency_key',
+            type: 'varchar',
+            length: '36',
+          },
+          {
+            name: 'status',
+            type: 'enum',
+            enum: Object.values(IdempotencyStatus),
+          },
+          {
+            name: 'endpoint',
+            type: 'varchar',
+            length: '250',
+          },
+          {
+            name: 'operation',
+            type: 'varchar',
+            length: '250',
+          },
+          {
+            name: 'payload_hash',
+            type: 'varchar',
+            length: '250',
+          },
+          {
+            name: 'http_method',
+            type: 'varchar',
+            length: '40',
+          },
+          {
+            name: 'response_body',
+            type: 'json',
+          },
+          {
+            name: 'response_status',
+            type: 'varchar',
+            length: '50',
+          },
+          {
+            name: 'created_at',
+            type: 'datetime',
+            default: 'CURRENT_TIMESTAMP',
+          },
+          {
+            name: 'updated_at',
+            type: 'datetime',
+            default: 'CURRENT_TIMESTAMP',
+            onUpdate: 'CURRENT_TIMESTAMP',
+          },
+        ],
+      }),
     );
   }
 

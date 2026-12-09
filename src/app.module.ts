@@ -37,6 +37,7 @@ import { RequestContextService } from './observability/context/request_content.s
 import { AuthenticatedContextInterceptor } from './observability/context/authenticate_context_interceptor';
 import { MetricsModule } from './observability/metrics/metrics.module';
 import { HttpMetricsInterceptor } from './observability/metrics/http-metrics.interceptor';
+import { IdempotencyModule } from './resources/idempotency/idempotency.module';
 
 const filePath = process.env.NODE_ENV ? `.env.${process.env.NODE_ENV}` : '.env';
 
@@ -81,6 +82,7 @@ const filePath = process.env.NODE_ENV ? `.env.${process.env.NODE_ENV}` : '.env';
     OutboxModule,
     NotificationsModule,
     MetricsModule,
+    IdempotencyModule,
   ],
   controllers: [AppController],
   providers: [

@@ -8,6 +8,7 @@ import {
   Delete,
   ParseUUIDPipe,
   Query,
+  Headers,
 } from '@nestjs/common';
 
 import { CreatePurchaseOrderDto } from './dto/create-purchase_order.dto';
@@ -61,6 +62,7 @@ export class PurchaseOrdersController {
   @UserRolePermissions([UserPermission.PURCHASE_CREATE])
   create(
     @Body() createPurchaseOrderDto: CreatePurchaseOrderDto,
+    @Headers('Idempotency-key') idempotencyKey: string,
     @CurrentUser()
     { id, businessId, storeId }: AuthenticatedUser,
   ): Promise<ApiResponse<null>> {
@@ -69,6 +71,7 @@ export class PurchaseOrdersController {
       id,
       businessId,
       storeId!,
+      idempotencyKey,
     );
   }
 
