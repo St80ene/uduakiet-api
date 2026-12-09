@@ -1,8 +1,8 @@
-# 🚀 SwiftBuy
+# 🚀 Uduakiet
 
 **Know your stock. Understand your inventory. Make better purchasing decisions.**
 
-SwiftBuy is a lightweight **inventory and procurement management platform** built for small and medium-sized businesses (SMEs).
+Uduakiet is a lightweight **inventory and procurement management platform** built for small and medium-sized businesses (SMEs).
 
 It helps businesses track inventory, understand product movement, identify purchasing needs, control purchase decisions, and keep a reliable history of stock activity.
 
@@ -28,7 +28,7 @@ This often leads to:
 - Excess stock
 - Poor visibility into product history
 
-SwiftBuy provides a centralized system for managing inventory and procurement workflows.
+Uduakiet provides a centralized system for managing inventory and procurement workflows.
 
 ---
 
@@ -138,7 +138,7 @@ npm run start:prod
 
 ## 🎯 Target Audience
 
-SwiftBuy is designed for:
+Uduakiet is designed for:
 
 - Retail Stores
 
@@ -156,7 +156,7 @@ SwiftBuy is designed for:
 
 ### 📊 MVP Success Criteria
 
-- SwiftBuy is successful when a business can:
+- Uduakiet is successful when a business can:
 
 - Know its current stock at any time.
 
@@ -174,7 +174,7 @@ SwiftBuy is designed for:
 
 🌟 North Star Outcome
 
-> **SwiftBuy becomes a trusted source of inventory and purchasing information.**
+> **Uduakiet becomes a trusted source of inventory and purchasing information.**
 
 ### 🔮 Future Direction
 
@@ -202,7 +202,7 @@ These capabilities are intentionally outside the current MVP scope.
 
 ## 📈 Long-Term Goal
 
-SwiftBuy aims to evolve from a simple inventory management tool into a complete business operating system that helps SMEs manage inventory, sales, suppliers, customers, and commerce from a single platform.
+Uduakiet aims to evolve from a simple inventory management tool into a complete business operating system that helps SMEs manage inventory, sales, suppliers, customers, and commerce from a single platform.
 
 ## 📄 License
 
