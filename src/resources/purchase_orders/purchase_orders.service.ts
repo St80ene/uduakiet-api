@@ -43,6 +43,11 @@ import { randomUUID } from 'node:crypto';
 import { Business } from '../business/entities/business.entity';
 import { MoneyUtil } from '../../common/utils/money.utils';
 import { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import {
+  Idempotency,
+  IdempotencyStatus,
+} from '../idempotency/entities/idempotency.entity';
+// import { createHash } from 'node:crypto';
 
 export interface IProductPurchaseHistory {
   purchase_order_id: string;
@@ -79,7 +84,29 @@ export class PurchaseOrdersService {
     creatorId: string,
     businessId: string,
     storeId: string,
+    idempotencyKey: string,
   ): Promise<ApiResponse<null>> {
+    const { items } = createPoDto;
+
+    if (!businessId) {
+      throw new BadRequestException('Business is required.');
+    }
+
+    if (!storeId) {
+      throw new BadRequestException('A destination store is required.');
+    }
+
+    if (!items?.length) {
+      throw new BadRequestException(
+        'A purchase order must contain at least one item.',
+      );
+    }
+
+    if (!idempotencyKey)
+      throw new BadRequestException(
+        'This request must contain idempotency key',
+      );
+
     const queryRunner = this.dataSource.createQueryRunner();
 
     await queryRunner.connect();
@@ -87,21 +114,6 @@ export class PurchaseOrdersService {
 
     try {
       const manager = queryRunner.manager;
-      const { items } = createPoDto;
-
-      if (!businessId) {
-        throw new BadRequestException('Business is required.');
-      }
-
-      if (!storeId) {
-        throw new BadRequestException('A destination store is required.');
-      }
-
-      if (!items?.length) {
-        throw new BadRequestException(
-          'A purchase order must contain at least one item.',
-        );
-      }
 
       // Validate business and retrieve its currency.
       const business = await manager.findOne(Business, {
@@ -110,6 +122,39 @@ export class PurchaseOrdersService {
 
       if (!business) {
         throw new NotFoundException('Business not found.');
+      }
+
+      // Validate creator.
+      const creator = await manager.findOne(User, {
+        where: { id: creatorId, business_id: businessId },
+      });
+
+      if (!creator) {
+        throw new NotFoundException('Authorized creator not found.');
+      }
+
+      // Validate destination store.
+      const store = await manager.findOne(Store, {
+        where: { id: storeId, business_id: businessId },
+      });
+
+      if (!store) {
+        throw new NotFoundException('Store not found.');
+      }
+
+      // Check if this request has been handled before, using the idempotency key
+      const existing_idempotency_key = await manager.findOne(Idempotency, {
+        where: { business_id: businessId, status: IdempotencyStatus.COMPLETED },
+      });
+
+      if (existing_idempotency_key) {
+        // compare payload hash
+        // const payload_hash = createHash('sha256')
+        //   .update(JSON.stringify(CreatePurchaseOrderDto))
+        //   .digest('hex');
+        // if (!payload_hash) {
+        // }
+        // return successResponse('Purchase order has been already processed');
       }
 
       const currency = business.currency;
@@ -129,24 +174,6 @@ export class PurchaseOrdersService {
         throw new BadRequestException(
           'Duplicate products found in line items.',
         );
-      }
-
-      // Validate creator.
-      const creator = await manager.findOne(User, {
-        where: { id: creatorId, business_id: businessId },
-      });
-
-      if (!creator) {
-        throw new NotFoundException('Authorized creator not found.');
-      }
-
-      // Validate destination store.
-      const store = await manager.findOne(Store, {
-        where: { id: storeId, business_id: businessId },
-      });
-
-      if (!store) {
-        throw new NotFoundException('Store not found.');
       }
 
       // Validate products.
@@ -462,7 +489,7 @@ export class PurchaseOrdersService {
     updatePoDto: UpdatePurchaseOrderDto,
     businessId: string,
     storeId?: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     const queryRunner = this.dataSource.createQueryRunner();
 
     await queryRunner.connect();
@@ -613,13 +640,7 @@ export class PurchaseOrdersService {
 
       await queryRunner.commitTransaction();
 
-      // 10. Return updated purchase order
-      const freshRecord = await this.findOne(id, businessId, storeId);
-
-      return successResponse(
-        'Purchase order updated successfully.',
-        freshRecord.data,
-      );
+      return successResponse('Purchase order updated successfully.');
     } catch (error) {
       await queryRunner.rollbackTransaction();
 
@@ -639,7 +660,7 @@ export class PurchaseOrdersService {
     businessId: string,
     receivedById: string,
     storeId?: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     const queryRunner = this.dataSource.createQueryRunner();
 
     await queryRunner.connect();
@@ -869,17 +890,9 @@ export class PurchaseOrdersService {
 
       await manager.save(PurchaseOrder, purchaseOrder);
 
-      const updatedPurchaseOrder = await manager.findOne(PurchaseOrder, {
-        where: { id: purchaseOrder.id },
-        relations: { items: true, supplier: true, store: true },
-      });
-
       await queryRunner.commitTransaction();
 
-      return successResponse(
-        'Purchase order received successfully.',
-        updatedPurchaseOrder!,
-      );
+      return successResponse('Purchase order received successfully.');
     } catch (error) {
       await queryRunner.rollbackTransaction();
 
@@ -913,7 +926,7 @@ export class PurchaseOrdersService {
           id,
           business_id: businessId,
         },
-        // lock: { mode: 'pessimistic_write' },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!purchaseOrder) {
@@ -1081,22 +1094,24 @@ export class PurchaseOrdersService {
     id: string,
     businessId: string,
     submittedById: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
-    return this.transitionPurchaseOrder(
+  ): Promise<ApiResponse<void>> {
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       submittedById,
       PurchaseOrderStatus.DRAFT,
       PurchaseOrderStatus.PENDING_APPROVAL,
     );
+
+    return successResponse('Purchase Order submitted for approval');
   }
 
   async approve(
     id: string,
     businessId: string,
     approvedById: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
-    return this.transitionPurchaseOrder(
+  ): Promise<ApiResponse<void>> {
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       approvedById,
@@ -1104,20 +1119,24 @@ export class PurchaseOrdersService {
       PurchaseOrderStatus.APPROVED,
       { approved_by_id: approvedById },
     );
+
+    return successResponse('Purchase Order approved');
   }
 
   async markAsSentToSupplier(
     id: string,
     businessId: string,
     sentById: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
-    return this.transitionPurchaseOrder(
+  ): Promise<ApiResponse<void>> {
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       sentById,
       PurchaseOrderStatus.APPROVED,
       PurchaseOrderStatus.SENT_TO_SUPPLIER,
     );
+
+    return successResponse('Purchase Order sent to supplier');
   }
 
   async reject(
@@ -1125,7 +1144,7 @@ export class PurchaseOrdersService {
     businessId: string,
     rejectedById: string,
     reason: string,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     if (!reason?.trim()) {
       throw new BadRequestException('Rejection reason is required');
     }
@@ -1140,7 +1159,7 @@ export class PurchaseOrdersService {
     //     rejection_reason: reason.trim(),
     //   },
     // });
-    return this.transitionPurchaseOrder(
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       rejectedById,
@@ -1150,6 +1169,8 @@ export class PurchaseOrdersService {
       //   rejection_reason: reason.trim(),
       // }
     );
+
+    return successResponse('Purchase Order rejected by Admin');
   }
 
   async cancel(
@@ -1158,7 +1179,7 @@ export class PurchaseOrdersService {
     cancelledById: string,
     reason: string,
     supplier_cancellation_confirmed = false,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     if (!reason?.trim()) {
       throw new BadRequestException('Cancellation reason is required');
     }
@@ -1185,7 +1206,7 @@ export class PurchaseOrdersService {
       throw new BadRequestException('This purchase order cannot be cancelled');
     }
 
-    return this.transitionPurchaseOrder(
+    await this.transitionPurchaseOrder(
       id,
       businessId,
       cancelledById,
@@ -1195,6 +1216,8 @@ export class PurchaseOrdersService {
       //   cancellation_reason: reason.trim(),
       // },
     );
+
+    return successResponse('Purchase Order cancelled');
   }
 
   private async transitionPurchaseOrder(

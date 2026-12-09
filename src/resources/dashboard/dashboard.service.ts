@@ -4,22 +4,16 @@ import { ProductsService } from '../products/products.service';
 import { PurchaseOrdersService } from '../purchase_orders/purchase_orders.service';
 import { StocksService } from '../stocks/stock.service';
 
-import { DashboardSection } from './interfaces/initial_interface';
+import {
+  DashboardResponse,
+  DashboardSection,
+  WarehouseDashboardSection,
+} from './interfaces/initial_interface';
 import { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import {
   ApiResponse,
   successResponse,
 } from '../../common/utils/response.utils';
-
-type WarehouseDashboardSection = DashboardSection & {
-  stock_by_unit: Awaited<ReturnType<StocksService['getTotalStockByUnit']>>;
-};
-
-export interface DashboardResponse {
-  inventory: DashboardSection;
-  procurement: DashboardSection;
-  warehouse: WarehouseDashboardSection;
-}
 
 /**
  * DashboardService

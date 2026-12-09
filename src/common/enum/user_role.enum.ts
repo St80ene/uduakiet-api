@@ -5,4 +5,5 @@ export enum UserRole {
   CASHIER = 'CASHIER',
   SUPER_ADMIN = 'SUPER_ADMIN',
   SUPPLIER = 'SUPPLIER',
+  AUDITOR = 'AUDITOR',
 }

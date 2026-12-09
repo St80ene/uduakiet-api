@@ -25,7 +25,10 @@ import { User } from './entities/user.entity';
 
 import { ApiResponse } from '../../common/utils/response.utils';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
-import { UserPaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import {
+  PaginationMeta,
+  UserPaginationQueryDto,
+} from '../../common/dto/pagination-query.dto';
 import { UserPermission } from '../../common/enum/user_permission.enum';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { UserRolePermissions } from '../../auth/decorators/role_permission.decorator';
@@ -59,7 +62,7 @@ export class UsersController {
         }),
     )
     file?: Express.Multer.File,
-  ): Promise<ApiResponse<User | null>> {
+  ): Promise<ApiResponse<null>> {
     return this.usersService.create(createUserDto, currentUser, file);
   }
 
@@ -72,7 +75,12 @@ export class UsersController {
   findAll(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Query() query: UserPaginationQueryDto,
-  ) {
+  ): Promise<
+    ApiResponse<{
+      users: User[];
+      meta: PaginationMeta;
+    }>
+  > {
     return this.usersService.findAll(currentUser, query);
   }
 
@@ -134,7 +142,7 @@ export class UsersController {
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ChangeUserRoleDto,
-  ): Promise<ApiResponse<User>> {
+  ): Promise<ApiResponse<void>> {
     return this.usersService.changeRole(id, dto, currentUser);
   }
 
@@ -147,7 +155,7 @@ export class UsersController {
   deactivate(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<ApiResponse<null>> {
+  ): Promise<ApiResponse<void>> {
     return this.usersService.deactivate(id, currentUser);
   }
 
@@ -160,7 +168,7 @@ export class UsersController {
   activate(
     @CurrentUser() currentUser: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<ApiResponse<User>> {
+  ): Promise<ApiResponse<void>> {
     return this.usersService.activate(id, currentUser);
   }
 }

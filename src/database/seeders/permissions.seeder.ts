@@ -15,6 +15,7 @@ const {
   STOCK_ADJUST,
   STOCK_TRANSFER,
   STOCK_MOVEMENT_READ,
+  STOCK_CREATE,
   STORE_READ,
   SUPPLIER_READ,
   DASHBOARD_VIEW,
@@ -100,6 +101,7 @@ const PURCHASE_ROLE_PERMISSIONS: Record<UserRole, UserPermission[]> = {
   [UserRole.CASHIER]: [],
 
   [UserRole.SUPPLIER]: [],
+  [UserRole.AUDITOR]: [],
 };
 
 export interface RoleDefinition {
@@ -162,6 +164,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
         'sale',
         'customer',
         'notification',
+        'reports',
       ),
 
       // Dashboard permissions
@@ -209,6 +212,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
 
       // Inventory
       STOCK_READ,
+      STOCK_CREATE,
       STOCK_ADJUST,
       STOCK_TRANSFER,
       STOCK_MOVEMENT_READ,

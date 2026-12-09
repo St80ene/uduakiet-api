@@ -30,7 +30,6 @@ export enum BusinessStatus {
 export class Business extends BaseEntity {
   constructor(props?: Partial<Business>) {
     super();
-
     if (props) {
       Object.assign(this, props);
     }

@@ -52,7 +52,7 @@ export class UsersService {
     createUserDto: CreateUserDto,
     currentUser: AuthenticatedUser,
     file?: Express.Multer.File,
-  ): Promise<ApiResponse<User | null>> {
+  ): Promise<ApiResponse<null>> {
     /**
      * Validate/read-only operations can happen before the transaction.
      */
@@ -328,7 +328,7 @@ export class UsersService {
   async deactivate(
     id: string,
     currentUser: AuthenticatedUser,
-  ): Promise<ApiResponse<null>> {
+  ): Promise<ApiResponse<void>> {
     const { data: user } = await this.findOne(id);
 
     if (!user) throw new NotFoundException('User record not found.');
@@ -343,7 +343,7 @@ export class UsersService {
 
     await this.userRepository.save(user);
 
-    return successResponse('User deactivated successfully', null);
+    return successResponse('User deactivated successfully');
   }
 
   /**
@@ -352,7 +352,7 @@ export class UsersService {
   async activate(
     id: string,
     currentUser: AuthenticatedUser,
-  ): Promise<ApiResponse<User>> {
+  ): Promise<ApiResponse<void>> {
     const { data: user } = await this.findOne(id);
 
     if (
@@ -368,9 +368,9 @@ export class UsersService {
       throw new ForbiddenException('You cannot activate your own account.');
     }
 
-    const updatedUser = await this.userRepository.save(user);
+    await this.userRepository.save(user);
 
-    return successResponse('User activated successfully', updatedUser);
+    return successResponse('User activated successfully');
   }
 
   /**
@@ -380,7 +380,7 @@ export class UsersService {
     id: string,
     dto: ChangeUserRoleDto,
     currentUser: AuthenticatedUser,
-  ): Promise<ApiResponse<User>> {
+  ): Promise<ApiResponse<void>> {
     const { data: user_to_be_updated } = await this.findOne(id);
 
     if (id === currentUser.id) {
@@ -402,9 +402,9 @@ export class UsersService {
 
     user_to_be_updated.role_id = new_role.id;
 
-    const updatedUser = await this.userRepository.save(user_to_be_updated);
+    await this.userRepository.save(user_to_be_updated);
 
-    return successResponse('User role updated successfully', updatedUser);
+    return successResponse('User role updated successfully');
   }
 
   /**

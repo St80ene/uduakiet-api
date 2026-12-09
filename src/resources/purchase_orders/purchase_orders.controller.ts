@@ -8,6 +8,7 @@ import {
   Delete,
   ParseUUIDPipe,
   Query,
+  Headers,
 } from '@nestjs/common';
 
 import { CreatePurchaseOrderDto } from './dto/create-purchase_order.dto';
@@ -19,7 +20,10 @@ import {
   UpdatePurchaseOrderDto,
 } from './dto/update-purchase_order.dto';
 
-import { PurchaseOrdersService } from './purchase_orders.service';
+import {
+  type getProductPurchaseHistoryResponse,
+  PurchaseOrdersService,
+} from './purchase_orders.service';
 
 import {
   PaginationMeta,
@@ -58,6 +62,7 @@ export class PurchaseOrdersController {
   @UserRolePermissions([UserPermission.PURCHASE_CREATE])
   create(
     @Body() createPurchaseOrderDto: CreatePurchaseOrderDto,
+    @Headers('Idempotency-key') idempotencyKey: string,
     @CurrentUser()
     { id, businessId, storeId }: AuthenticatedUser,
   ): Promise<ApiResponse<null>> {
@@ -66,6 +71,7 @@ export class PurchaseOrdersController {
       id,
       businessId,
       storeId!,
+      idempotencyKey,
     );
   }
 
@@ -109,7 +115,7 @@ export class PurchaseOrdersController {
     @Param('productId') productId: string,
     @CurrentUser() { businessId, storeId }: AuthenticatedUser,
     @Query() query: PurchaseOrderPaginationQueryDto,
-  ) {
+  ): getProductPurchaseHistoryResponse {
     return this.poService.getProductPurchaseHistory(
       productId,
       businessId,
@@ -130,7 +136,7 @@ export class PurchaseOrdersController {
     @CurrentUser()
     { businessId, storeId }: AuthenticatedUser,
     @Body() updatePurchaseOrderDto: UpdatePurchaseOrderDto,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.update(
       id,
       updatePurchaseOrderDto,
@@ -152,7 +158,7 @@ export class PurchaseOrdersController {
     @Body() dto: ReceivePurchaseOrderDto,
     @CurrentUser()
     { businessId, storeId, id: receivedById }: AuthenticatedUser,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.receive(id, dto, businessId, receivedById, storeId);
   }
 
@@ -183,7 +189,7 @@ export class PurchaseOrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser()
     { businessId, id: submittedById }: AuthenticatedUser,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.submitForApproval(id, businessId, submittedById);
   }
 
@@ -199,7 +205,7 @@ export class PurchaseOrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser()
     { businessId, id: approvedById }: AuthenticatedUser,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.approve(id, businessId, approvedById);
   }
 
@@ -215,7 +221,7 @@ export class PurchaseOrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser()
     { businessId, id: sentById }: AuthenticatedUser,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.markAsSentToSupplier(id, businessId, sentById);
   }
 
@@ -231,7 +237,7 @@ export class PurchaseOrdersController {
     @CurrentUser()
     { businessId, id: rejectedById }: AuthenticatedUser,
     @Body() payload: RejectPurchaseOrderDto,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.reject(id, businessId, rejectedById, payload.reason);
   }
 
@@ -248,7 +254,7 @@ export class PurchaseOrdersController {
     { businessId, id: cancelledById }: AuthenticatedUser,
     @Body()
     { reason, supplier_cancellation_confirmed }: CancelPurchaseOrderDto,
-  ): Promise<ApiResponse<PurchaseOrder>> {
+  ): Promise<ApiResponse<void>> {
     return this.poService.cancel(
       id,
       businessId,

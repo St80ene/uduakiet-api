@@ -12,7 +12,10 @@ import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user
 
 import { StocksService } from './stock.service';
 
-import { StockPaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import {
+  PaginationMeta,
+  StockPaginationQueryDto,
+} from '../../common/dto/pagination-query.dto';
 import { CreateStockDto } from './dto/create-stock.dto';
 import { UpdateStockDto } from './dto/update-stock.dto';
 import { UserRole } from '../../common/enum/user_role.enum';
@@ -20,6 +23,9 @@ import { UserPermission } from '../../common/enum/user_permission.enum';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { UserRolePermissions } from '../../auth/decorators/role_permission.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
+import { ApiResponse } from '../../common/utils/response.utils';
+import { Stock } from './entities/stock.entity';
+import { DashboardCard } from '../dashboard/interfaces/initial_interface';
 
 @Controller('stocks')
 export class StocksController {
@@ -31,14 +37,15 @@ export class StocksController {
     UserRole.MANAGER,
     UserRole.STOREMAN,
   ])
-  @UserRolePermissions([UserPermission.STOCK_READ, UserPermission.STOCK_ADJUST])
+  @UserRolePermissions([UserPermission.STOCK_CREATE])
   @Post()
   create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() payload: CreateStockDto,
-  ) {
+  ): Promise<ApiResponse<void>> {
     return this.stockService.create(payload, user);
   }
+
   /**
    * Get paginated current stock balances.
    *
@@ -52,14 +59,18 @@ export class StocksController {
     UserRole.SUPER_ADMIN,
     UserRole.MANAGER,
     UserRole.STOREMAN,
-    UserRole.CASHIER,
   ])
   @UserRolePermissions([UserPermission.STOCK_READ])
   @Get()
   findAll(
     @CurrentUser() user: AuthenticatedUser,
     @Query() paginationQuery: StockPaginationQueryDto,
-  ) {
+  ): Promise<
+    ApiResponse<{
+      stocks: Stock[];
+      meta: PaginationMeta;
+    }>
+  > {
     return this.stockService.findAll(user, paginationQuery);
   }
 
@@ -72,12 +83,14 @@ export class StocksController {
     UserRole.ADMIN,
     UserRole.SUPER_ADMIN,
     UserRole.MANAGER,
-    UserRole.CASHIER,
     UserRole.STOREMAN,
   ])
   @UserRolePermissions([UserPermission.STOCK_READ])
   @Get(':id')
-  findOne(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+  findOne(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<ApiResponse<Stock>> {
     return this.stockService.findOne(id, user);
   }
 
@@ -94,7 +107,9 @@ export class StocksController {
   ])
   @UserRolePermissions([UserPermission.STOCK_READ])
   @Get('metrics')
-  getWarehouseMetrics(@CurrentUser() user: AuthenticatedUser) {
+  getWarehouseMetrics(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<DashboardCard[]> {
     return this.stockService.getWarehouseMetrics(user);
   }
 
@@ -109,7 +124,7 @@ export class StocksController {
   update(
     @CurrentUser() user: AuthenticatedUser,
     @Body() payload: UpdateStockDto,
-  ) {
+  ): Promise<ApiResponse<void>> {
     return this.stockService.update(payload, user);
   }
 }

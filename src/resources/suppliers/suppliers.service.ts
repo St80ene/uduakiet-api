@@ -46,7 +46,7 @@ export class SuppliersService {
   async create(
     createSupplierDto: CreateSupplierDto,
     businessId: string,
-  ): Promise<ApiResponse<Supplier>> {
+  ): Promise<ApiResponse<void>> {
     const existingSupplier = await this.supplierRepository.findOne({
       where: {
         name: createSupplierDto.name,
@@ -65,7 +65,7 @@ export class SuppliersService {
 
     await this.supplierRepository.save(supplier);
 
-    return successResponse('Supplier created successfully', supplier);
+    return successResponse('Supplier created successfully');
   }
 
   async findAll(query: SupplierQueryDto): Promise<
@@ -120,10 +120,7 @@ export class SuppliersService {
     return successResponse('Supplier retrieved successfully', supplier);
   }
 
-  async update(
-    id: string,
-    dto: UpdateSupplierDto,
-  ): Promise<ApiResponse<Supplier>> {
+  async update(id: string, dto: UpdateSupplierDto): Promise<ApiResponse<void>> {
     const supplier = await this.supplierRepository.findOne({
       where: { id },
     });
@@ -148,8 +145,9 @@ export class SuppliersService {
 
     await this.supplierRepository.save(supplier);
 
-    return successResponse('Supplier updated successfully', supplier);
+    return successResponse('Supplier updated successfully');
   }
+
   async remove(id: string): Promise<ApiResponse<void>> {
     await this.getSupplierOrThrow(id);
 
@@ -193,7 +191,17 @@ export class SuppliersService {
   async getPurchaseOrders(
     supplierId: string,
     query: BasePaginationQueryDto & { status?: PurchaseOrderStatus },
-  ): Promise<ApiResponse<any>> {
+  ): Promise<
+    ApiResponse<{
+      orders: PurchaseOrder[];
+      pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+      };
+    }>
+  > {
     await this.getSupplierOrThrow(supplierId);
 
     const { page, limit, skip } = getPaginationOptions(query);
@@ -227,7 +235,7 @@ export class SuppliersService {
     });
   }
 
-  async getSupplierMetrics(): Promise<DashboardCard[]> {
+  async getSupplierMetrics(): Promise<ApiResponse<DashboardCard[]>> {
     const [totalSuppliers, stats] = await Promise.all([
       this.supplierRepository.count(),
 
@@ -265,7 +273,7 @@ export class SuppliersService {
         .getRawOne() as Promise<Record<string, any>>,
     ]);
 
-    return [
+    return successResponse('Supplier Metrics retrieved', [
       {
         id: 'total-suppliers',
         title: 'Total Suppliers',
@@ -285,6 +293,6 @@ export class SuppliersService {
       //   value: Number(stats?.lateDeliveries ?? 0),
       //   severity: Number(stats?.lateDeliveries ?? 0) > 0 ? 'danger' : 'success',
       // },
-    ];
+    ]);
   }
 }

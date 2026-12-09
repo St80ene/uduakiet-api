@@ -7,11 +7,23 @@ import { User } from '../resources/users/entities/user.entity';
 import { JwtRefreshGuard } from './guards/jwt_refresh.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
+import { UserRole } from '../common/enum/user_role.enum';
+import { Roles } from './decorators/roles.decorator';
+import { UserRolePermissions } from './decorators/role_permission.decorator';
+import { UserPermission } from '../common/enum/user_permission.enum';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Roles([
+    UserRole.CASHIER,
+    UserRole.ADMIN,
+    UserRole.MANAGER,
+    UserRole.SUPER_ADMIN,
+    UserRole.STOREMAN,
+  ])
+  @UserRolePermissions([UserPermission.USER_READ])
   @Get('profile')
   getProfile(@CurrentUser('id') id: string): Promise<ApiResponse<User>> {
     return this.authService.me(id);

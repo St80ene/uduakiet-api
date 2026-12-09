@@ -42,7 +42,7 @@ export class BusinessesService {
   async create(
     createBusinessDto: CreateBusinessDto,
     file?: Express.Multer.File,
-  ): Promise<ApiResponse<Business>> {
+  ): Promise<ApiResponse<null>> {
     const { registration_number, tax_identification_number } =
       createBusinessDto;
 
@@ -119,9 +119,9 @@ export class BusinessesService {
         logo: businessLogo,
       });
 
-      const savedBusiness = await this.businessRepository.save(business);
+      await this.businessRepository.save(business);
 
-      return successResponse('Business registered successfully', savedBusiness);
+      return successResponse('Business registered successfully');
     } catch (error) {
       /**
        * Don't convert intentional HTTP exceptions into 500 errors.
@@ -191,7 +191,7 @@ export class BusinessesService {
     id: string,
     updateBusinessDto: UpdateBusinessDto,
     file?: Express.Multer.File,
-  ): Promise<ApiResponse<Business>> {
+  ): Promise<ApiResponse<null>> {
     const business = await this.businessRepository.findOne({
       where: { id },
     });
@@ -213,12 +213,9 @@ export class BusinessesService {
       try {
         this.businessRepository.merge(business, updateBusinessDto);
 
-        const savedBusiness = await this.businessRepository.save(business);
+        await this.businessRepository.save(business);
 
-        return successResponse(
-          'Business profile updated successfully',
-          savedBusiness,
-        );
+        return successResponse('Business profile updated successfully');
       } catch (error) {
         if (error instanceof ConflictException) {
           throw error;
@@ -272,7 +269,7 @@ export class BusinessesService {
 
       business.logo = uploadedAsset;
 
-      const savedBusiness = await this.businessRepository.save(business);
+      await this.businessRepository.save(business);
 
       /**
        * STEP 3
@@ -292,10 +289,7 @@ export class BusinessesService {
         }
       }
 
-      return successResponse(
-        'Business profile updated successfully',
-        savedBusiness,
-      );
+      return successResponse('Business profile updated successfully');
     } catch (error) {
       /**
        * Roll back the newly uploaded logo.

@@ -13,14 +13,14 @@ import {
 } from '../../common/utils/response.utils';
 import { PaginationMeta } from '../../common/dto/pagination-query.dto';
 
-interface DashboardInventoryRaw {
+export interface DashboardInventoryRaw {
   total_products: string | number | null;
   total_stock: string | number | null;
   low_stock: string | number | null;
   out_of_stock: string | number | null;
 }
 
-interface DashboardProcurementRaw {
+export interface DashboardProcurementRaw {
   total_orders: string | number | null;
   pending_approval: string | number | null;
   outstanding_orders: string | number | null;
@@ -45,13 +45,13 @@ export interface ReportQuery {
   overdue?: boolean;
 }
 
-interface InventoryOverviewRaw {
-  product_id: string;
+export interface InventoryOverviewRaw {
   product_name: string;
   sku: string;
-  category_id: string | null;
+  category_name: string | null;
   reorder_point: number | string | null;
   current_quantity: number | string | null;
+  stock_status: string;
 }
 
 interface PurchaseOrderStatusRaw {
@@ -70,6 +70,92 @@ interface PurchaseOrderOverviewRaw {
   store_id: string | null;
   store_name: string | null;
   items_count: string | number;
+}
+
+export interface getInventoryOverviewResponse {
+  products: InventoryOverviewRaw[];
+  meta: PaginationMeta;
+}
+
+export interface ReportDashboardMetrics {
+  inventory: {
+    total_products: number;
+    total_stock: number;
+    low_stock: number;
+    out_of_stock: number;
+  };
+  procurement: {
+    total_orders: number;
+    pending_approval: number;
+    outstanding_orders: number;
+  };
+}
+
+export interface getStockAttentionReportReponse {
+  products: {
+    product_name: string;
+    sku: string;
+    current_quantity: number;
+    reorder_point: number;
+    status: string;
+  }[];
+  summary: {
+    total: number;
+    low_stock: number;
+    out_of_stock: number;
+  };
+  meta: PaginationMeta;
+}
+
+export interface StockMovementReportResponse {
+  movements: any[];
+  summary: {
+    total_movements: number;
+    total_in: number;
+    total_out: number;
+  };
+  meta: PaginationMeta;
+}
+
+export interface PurchaseOverviewResponse {
+  orders: {
+    items_count: number;
+    total_estimated_cost: string;
+    purchase_order_id: string;
+    po_number: string;
+    status: string;
+    created_at: Date | string;
+    supplier_id: string | null;
+    supplier_name: string | null;
+    store_id: string | null;
+    store_name: string | null;
+  }[];
+  summary: {
+    total_orders: number;
+    pending_approval: number;
+    outstanding_orders: number;
+    status_distribution: Record<string, number>;
+  };
+  meta: PaginationMeta;
+}
+
+export interface InventoryTrend {
+  interval: 'day' | 'week' | 'month';
+  trends: {
+    period: string;
+    stock_in: number;
+    stock_out: number;
+    movement_count: number;
+  }[];
+}
+
+export interface ProcurementTrend {
+  interval: 'day' | 'week' | 'month';
+  trends: {
+    period: string;
+    order_count: number;
+    estimated_procurement_value: string;
+  }[];
 }
 
 @Injectable()
@@ -94,7 +180,11 @@ export class ReportsService {
    * ============================================================
    */
 
-  private getPagination(query: ReportQuery) {
+  private getPagination(query: ReportQuery): {
+    page: number;
+    limit: number;
+    skip: number;
+  } {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
 
@@ -125,7 +215,7 @@ export class ReportsService {
     qb: SelectQueryBuilder<any>,
     alias: string,
     query: ReportQuery,
-  ) {
+  ): SelectQueryBuilder<any> {
     if (query.start_date) {
       qb.andWhere(`${alias}.created_at >= :startDate`, {
         startDate: query.start_date,
@@ -174,7 +264,10 @@ export class ReportsService {
    * Does not return detailed report records.
    */
 
-  async getDashboardMetrics(businessId: string, storeId?: string) {
+  async getDashboardMetrics(
+    businessId: string,
+    storeId?: string,
+  ): Promise<ApiResponse<ReportDashboardMetrics>> {
     const stockQuery = this.stockRepository
       .createQueryBuilder('stock')
       .innerJoin(
@@ -265,7 +358,10 @@ export class ReportsService {
    * Product inventory position across stores.
    */
 
-  async getInventoryOverview(businessId: string, query: ReportQuery) {
+  async getInventoryOverview(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<getInventoryOverviewResponse>> {
     const { page, limit, skip } = this.getPagination(query);
 
     const stockJoinCondition = `
@@ -282,13 +378,13 @@ export class ReportsService {
         stockJoinCondition,
         query.store_id ? { storeId: query.store_id } : {},
       )
+      .leftJoin('product.category', 'category')
       .where('product.business_id = :businessId', { businessId })
       .andWhere('product.deleted_at IS NULL')
       .select([
-        'product.id AS product_id',
         'product.name AS product_name',
         'product.sku AS sku',
-        'product.category_id AS category_id',
+        'category.name AS category_name',
         'product.default_reorder_point AS reorder_point',
       ])
       .addSelect('COALESCE(SUM(stock.current_quantity), 0)', 'current_quantity')
@@ -339,11 +435,10 @@ export class ReportsService {
       const reorderPoint = Number(row.reorder_point ?? 5);
 
       return {
-        product_id: row.product_id,
         product_name: row.product_name,
         sku: row.sku,
-        category_id: row.category_id,
         current_quantity: quantity,
+        category_name: row.category_name,
         reorder_point: reorderPoint,
         stock_status:
           quantity <= 0
@@ -368,7 +463,10 @@ export class ReportsService {
    * Combines low-stock and out-of-stock products.
    */
 
-  async getStockAttentionReport(businessId: string, query: ReportQuery) {
+  async getStockAttentionReport(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<getStockAttentionReportReponse>> {
     const { page, limit, skip } = this.getPagination(query);
 
     const qb = this.productRepository
@@ -386,7 +484,6 @@ export class ReportsService {
       .where('product.business_id = :businessId', { businessId })
       .andWhere('product.deleted_at IS NULL')
       .select([
-        'product.id AS product_id',
         'product.name AS product_name',
         'product.sku AS sku',
         'product.default_reorder_point AS reorder_point',
@@ -409,20 +506,24 @@ export class ReportsService {
       .addOrderBy('product.name', 'ASC')
       .offset(skip)
       .limit(limit)
-      .getRawMany();
+      .getRawMany<{
+        product_name: string;
+        current_quantity: number;
+        sku: string;
+        reorder_point: string | number;
+      }>();
 
     // Count matching products without loading their records.
     const countRows = await qb
       .clone()
       .offset(undefined)
       .limit(undefined)
-      .getRawMany();
+      .getRawMany<{ current_quantity: number }>();
 
     const products = rows.map((row) => {
       const quantity = Number(row.current_quantity);
 
       return {
-        product_id: row.product_id,
         product_name: row.product_name,
         sku: row.sku,
         current_quantity: quantity,
@@ -453,7 +554,10 @@ export class ReportsService {
    * Historical inventory ledger.
    */
 
-  async getStockMovementReport(businessId: string, query: ReportQuery) {
+  async getStockMovementReport(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<StockMovementReportResponse>> {
     const { page, limit, skip } = this.getPagination(query);
 
     const qb = this.stockMovementRepository
@@ -541,7 +645,11 @@ export class ReportsService {
           )`,
           'total_out',
         )
-        .getRawOne(),
+        .getRawOne<{
+          total_in: number | string;
+          total_out: string | number;
+          total_movements: string | number;
+        }>(),
     ]);
 
     return successResponse('Stock movement report retrieved successfully.', {
@@ -569,7 +677,10 @@ export class ReportsService {
    * expected delivery dates are reliably stored.
    */
 
-  async getPurchaseOrderOverview(businessId: string, query: ReportQuery) {
+  async getPurchaseOrderOverview(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<PurchaseOverviewResponse>> {
     const { page, limit, skip } = this.getPagination(query);
 
     const qb = this.purchaseOrderRepository
@@ -697,10 +808,13 @@ export class ReportsService {
    * Aggregates historical stock movement activity.
    */
 
-  async getInventoryTrends(businessId: string, query: ReportQuery) {
+  async getInventoryTrends(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<InventoryTrend>> {
     const interval = query.interval ?? 'month';
 
-    const bucket = this.getDateBucket('movement', interval);
+    const bucket: string = this.getDateBucket('movement', interval);
 
     const qb = this.stockMovementRepository
       .createQueryBuilder('movement')
@@ -736,7 +850,12 @@ export class ReportsService {
       .addSelect('COUNT(movement.id)', 'movement_count')
       .groupBy(bucket)
       .orderBy('period', 'ASC')
-      .getRawMany();
+      .getRawMany<{
+        stock_in: string | number;
+        stock_out: string | number;
+        movement_count: string | number;
+        period: string;
+      }>();
 
     return successResponse('Inventory trends retrieved successfully.', {
       interval,
@@ -757,7 +876,10 @@ export class ReportsService {
    * Historical purchase order creation activity.
    */
 
-  async getProcurementTrends(businessId: string, query: ReportQuery) {
+  async getProcurementTrends(
+    businessId: string,
+    query: ReportQuery,
+  ): Promise<ApiResponse<ProcurementTrend>> {
     const interval = query.interval ?? 'month';
 
     const bucket = this.getDateBucket('po', interval);
@@ -789,7 +911,11 @@ export class ReportsService {
       )
       .groupBy(bucket)
       .orderBy('period', 'ASC')
-      .getRawMany();
+      .getRawMany<{
+        period: string;
+        order_count: string | number;
+        estimated_procurement_value: string | number;
+      }>();
 
     return successResponse('Procurement trends retrieved successfully.', {
       interval,

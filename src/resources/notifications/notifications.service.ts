@@ -85,7 +85,16 @@ export class NotificationsService {
     recipientId: string,
     paginationQuery: NotificationPaginationQueryDto,
     user: AuthenticatedUser,
-  ) {
+  ): Promise<
+    ApiResponse<{
+      notifications: Notifications[];
+      meta: {
+        limit: number;
+        nextCursor: string | null;
+        hasNextPage: boolean;
+      };
+    }>
+  > {
     const { limit = 10, cursor, is_read, search } = paginationQuery;
 
     const queryBuilder = this.notificationsRepository
@@ -182,7 +191,7 @@ export class NotificationsService {
   async markAsRead(
     notificationId: string,
     recipientId: string,
-  ): Promise<Notifications> {
+  ): Promise<ApiResponse<void>> {
     const repository = this.data_source.getRepository(Notifications);
 
     // Scope the lookup to the recipient to prevent cross-user access.
@@ -202,11 +211,11 @@ export class NotificationsService {
       await repository.save(notification);
     }
 
-    return notification;
+    return successResponse('Marked as read');
   }
 
-  async markAllAsRead(recipientId: string): Promise<{ updated: number }> {
-    const result = await this.data_source.getRepository(Notifications).update(
+  async markAllAsRead(recipientId: string): Promise<ApiResponse<void>> {
+    await this.data_source.getRepository(Notifications).update(
       {
         recipient_id: recipientId,
         is_read: false,
@@ -214,7 +223,7 @@ export class NotificationsService {
       { is_read: true },
     );
 
-    return { updated: result.affected ?? 0 };
+    return successResponse('Marked all as read');
   }
 
   private isUniqueConstraintError(error: unknown): boolean {

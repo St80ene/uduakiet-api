@@ -3,12 +3,17 @@ import { Controller, Get, Param, Query } from '@nestjs/common';
 import { StockMovementsService } from './stock_movements.service';
 
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
-import { StockMovementPaginationQueryDto } from '../../common/dto/pagination-query.dto';
+import {
+  PaginationMeta,
+  StockMovementPaginationQueryDto,
+} from '../../common/dto/pagination-query.dto';
 import { UserRole } from '../../common/enum/user_role.enum';
 import { UserPermission } from '../../common/enum/user_permission.enum';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { UserRolePermissions } from '../../auth/decorators/role_permission.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
+import { ApiResponse } from '../../common/utils/response.utils';
+import { StockMovement } from './entities/stock_movement.entity';
 
 @Controller('stock-movements')
 export class StockMovementsController {
@@ -25,7 +30,12 @@ export class StockMovementsController {
   findAll(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: StockMovementPaginationQueryDto,
-  ) {
+  ): Promise<
+    ApiResponse<{
+      stock_movements: StockMovement[];
+      meta: PaginationMeta;
+    }>
+  > {
     return this.stockMovementsService.findAll(user, query);
   }
 
@@ -37,7 +47,10 @@ export class StockMovementsController {
   @Roles([UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MANAGER])
   @UserRolePermissions([UserPermission.STOCK_MOVEMENT_READ])
   @Get(':id')
-  findOne(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+  findOne(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<ApiResponse<StockMovement>> {
     return this.stockMovementsService.findOne(id, user);
   }
 
@@ -52,7 +65,7 @@ export class StockMovementsController {
   findByStock(
     @CurrentUser() user: AuthenticatedUser,
     @Param('stockId') stockId: string,
-  ) {
+  ): Promise<ApiResponse<StockMovement[]>> {
     return this.stockMovementsService.findByStock(stockId, user);
   }
 
@@ -67,7 +80,7 @@ export class StockMovementsController {
   findByProduct(
     @CurrentUser() user: AuthenticatedUser,
     @Param('productId') productId: string,
-  ) {
+  ): Promise<ApiResponse<StockMovement[]>> {
     return this.stockMovementsService.findByProduct(productId, user);
   }
 }
