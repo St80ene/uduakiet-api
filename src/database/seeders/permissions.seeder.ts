@@ -18,11 +18,11 @@ const {
   STOCK_CREATE,
   STORE_READ,
   SUPPLIER_READ,
-  DASHBOARD_VIEW,
-  DASHBOARD_INVENTORY_VIEW,
-  DASHBOARD_WAREHOUSE_VIEW,
-  REPORT_VIEW,
-  REPORT_INVENTORY_VIEW,
+  // DASHBOARD_VIEW,
+  // DASHBOARD_INVENTORY_VIEW,
+  // DASHBOARD_WAREHOUSE_VIEW,
+  // REPORT_VIEW,
+  // REPORT_INVENTORY_VIEW,
   USER_READ,
   ROLE_READ,
   BUSINESS_SETTINGS_READ,
@@ -145,7 +145,7 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
   // ============================================================
   {
     name: UserRole.MANAGER,
-    description: 'Branch or Store Manager',
+    description: 'Branch Manager',
 
     permissions: Unique_Permissions([
       // Products, sourcing, audit, categories, suppliers,
@@ -168,11 +168,11 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
       ),
 
       // Dashboard permissions
-      UserPermission.DASHBOARD_VIEW,
-      UserPermission.DASHBOARD_SALES_VIEW,
-      UserPermission.DASHBOARD_INVENTORY_VIEW,
-      UserPermission.DASHBOARD_PROCUREMENT_VIEW,
-      UserPermission.DASHBOARD_WAREHOUSE_VIEW,
+      // UserPermission.DASHBOARD_VIEW,
+      // UserPermission.DASHBOARD_SALES_VIEW,
+      // UserPermission.DASHBOARD_INVENTORY_VIEW,
+      // UserPermission.DASHBOARD_PROCUREMENT_VIEW,
+      // UserPermission.DASHBOARD_WAREHOUSE_VIEW,
 
       // Report permissions
       UserPermission.REPORT_VIEW,
@@ -225,15 +225,6 @@ export const ROLE_DEFINITIONS: RoleDefinition[] = [
 
       // Suppliers
       SUPPLIER_READ,
-
-      // Dashboard
-      DASHBOARD_VIEW,
-      DASHBOARD_INVENTORY_VIEW,
-      DASHBOARD_WAREHOUSE_VIEW,
-
-      // Reports
-      REPORT_VIEW,
-      REPORT_INVENTORY_VIEW,
 
       // Notifications
       NOTIFICATION_UNREAD_COUNT,
