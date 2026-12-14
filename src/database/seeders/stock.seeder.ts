@@ -40,10 +40,6 @@ export async function seedStoreStocksAndMovements(
     return;
   }
 
-  console.log(
-    `Seeding stocks for ${storeSeedData.length} stores using ${productSeedData.length} products.`,
-  );
-
   for (const store of storeSeedData) {
     /**
      * ============================================================
