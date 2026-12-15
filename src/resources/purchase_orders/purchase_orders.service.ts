@@ -4,6 +4,7 @@ import {
   BadRequestException,
   InternalServerErrorException,
   HttpException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In, Brackets } from 'typeorm';
@@ -39,10 +40,14 @@ import {
 } from '../stock_movements/entities/stock_movement.entity';
 import { ProductSource } from '../product_sources/entities/product_source.entity';
 import { Supplier } from '../suppliers/entities/supplier.entity';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Business } from '../business/entities/business.entity';
 import { MoneyUtil } from '../../common/utils/money.utils';
 import { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import {
+  Idempotency,
+  IdempotencyStatus,
+} from '../idempotency/entities/idempotency.entity';
 
 export interface IProductPurchaseHistory {
   purchase_order_id: string;
@@ -97,11 +102,22 @@ export class PurchaseOrdersService {
       );
     }
 
-    if (!idempotencyKey) {
-      throw new BadRequestException(
-        'This request must contain an idempotency key.',
-      );
+    const normalizedKey = idempotencyKey?.trim();
+
+    if (!normalizedKey || normalizedKey.length > 36) {
+      throw new BadRequestException('A valid idempotency key is required.');
     }
+
+    const endpoint = '/purchase-orders';
+    const operation = 'CREATE_PURCHASE_ORDERS';
+    const httpMethod = 'POST';
+
+    // Generate a deterministic payload hash.
+    const payload_hash = this.generatePayloadHash(
+      creatorId,
+      storeId,
+      createPoDto,
+    );
 
     const queryRunner = this.dataSource.createQueryRunner();
     let transactionStarted = false;
@@ -115,6 +131,22 @@ export class PurchaseOrdersService {
       transactionStarted = true;
 
       const manager = queryRunner.manager;
+
+      // Claim the idempotency key.
+      // The unique database index prevents concurrent duplicate claims.
+      const idempotencyRecord = manager.create(Idempotency, {
+        business_id: businessId,
+        idempotency_key: normalizedKey,
+        endpoint,
+        operation,
+        http_method: httpMethod,
+        payload_hash,
+        status: IdempotencyStatus.PENDING,
+        response_body: null,
+        response_status: '0',
+      });
+
+      await manager.save(Idempotency, idempotencyRecord);
 
       // Validate business and currency.
       const business = await manager.findOne(Business, {
@@ -347,18 +379,68 @@ export class PurchaseOrdersService {
         await manager.save(PurchaseOrderItem, poItems);
       }
 
-      await queryRunner.commitTransaction();
-      transactionStarted = false;
-
+      // Prepare the successful response.
       const createdCount = groupedItems.size;
 
-      return successResponse(
+      const response = successResponse(
         `${createdCount} draft purchase order${createdCount === 1 ? '' : 's'} created successfully.`,
         null,
       );
+
+      // Mark the idempotency record as completed.
+      await manager.update(
+        Idempotency,
+        { id: idempotencyRecord.id },
+        {
+          status: IdempotencyStatus.COMPLETED,
+          response_body: response?.data ?? null,
+          response_status: '200',
+        },
+      );
+
+      // Commit everything together.
+      await queryRunner.commitTransaction();
+      transactionStarted = false;
+
+      return response;
     } catch (error) {
       if (transactionStarted) {
         await queryRunner.rollbackTransaction();
+        transactionStarted = false;
+      }
+
+      // Handle duplicate idempotency keys.
+      if (this.isDuplicateKeyError(error)) {
+        const existingRecord = await this.dataSource
+          .getRepository(Idempotency)
+          .findOne({
+            where: {
+              business_id: businessId,
+              idempotency_key: normalizedKey,
+              endpoint,
+            },
+          });
+
+        if (existingRecord) {
+          // Reject reuse of a key with a different payload.
+          if (existingRecord.payload_hash !== payload_hash) {
+            throw new ConflictException(
+              'This idempotency key has already been used with a different request payload.',
+            );
+          }
+
+          // Return the original successful response.
+          if (existingRecord.status === IdempotencyStatus.COMPLETED) {
+            return existingRecord.response_body as unknown as ApiResponse<null>;
+          }
+
+          // Prevent duplicate processing.
+          if (existingRecord.status === IdempotencyStatus.PENDING) {
+            throw new ConflictException(
+              'A request with this idempotency key is currently being processed. Please retry shortly.',
+            );
+          }
+        }
       }
 
       if (error instanceof HttpException) {
@@ -1504,4 +1586,56 @@ export class PurchaseOrdersService {
   //     );
   //   }
   // }
+
+  private isDuplicateKeyError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') {
+      return false;
+    }
+
+    const err = error as {
+      code?: string;
+      errno?: number;
+      driverError?: {
+        code?: string;
+        errno?: number;
+      };
+    };
+
+    return (
+      err.code === 'ER_DUP_ENTRY' ||
+      err.errno === 1062 ||
+      err.driverError?.code === 'ER_DUP_ENTRY' ||
+      err.driverError?.errno === 1062
+    );
+  }
+
+  private generatePayloadHash(
+    creatorId: string,
+    storeId: string,
+    payload: object | null,
+  ): string {
+    const normalize = (value: unknown): unknown => {
+      if (Array.isArray(value)) {
+        return value.map(normalize);
+      }
+
+      if (value !== null && typeof value === 'object') {
+        return Object.keys(value as Record<string, unknown>)
+          .sort()
+          .reduce(
+            (result, key) => {
+              result[key] = normalize((value as Record<string, unknown>)[key]);
+              return result;
+            },
+            {} as Record<string, unknown>,
+          );
+      }
+
+      return value;
+    };
+
+    return createHash('sha256')
+      .update(JSON.stringify(normalize({ creatorId, storeId, payload })))
+      .digest('hex');
+  }
 }

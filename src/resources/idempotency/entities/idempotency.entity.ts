@@ -64,9 +64,15 @@ export class Idempotency extends BaseEntity {
   @Column({
     type: 'varchar',
     length: 250,
-    nullable: true,
+    nullable: false,
   })
   payload_hash!: string;
+
+  @Column({
+    type: 'json',
+    nullable: true,
+  })
+  response_body!: Record<string, unknown> | null;
 
   @Column({
     type: 'varchar',
@@ -74,11 +80,6 @@ export class Idempotency extends BaseEntity {
     nullable: true,
   })
   http_method!: string;
-
-  @Column({
-    type: 'json',
-  })
-  response_body!: Record<string, unknown>;
 
   @Column({
     type: 'varchar',
