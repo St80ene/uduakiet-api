@@ -81,7 +81,8 @@ export class Idempotency extends BaseEntity {
   response_body!: Record<string, unknown>;
 
   @Column({
-    type: 'number',
+    type: 'varchar',
+    length: 50,
   })
   response_status!: string;
 

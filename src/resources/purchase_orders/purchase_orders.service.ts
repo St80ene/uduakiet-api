@@ -43,11 +43,6 @@ import { randomUUID } from 'node:crypto';
 import { Business } from '../business/entities/business.entity';
 import { MoneyUtil } from '../../common/utils/money.utils';
 import { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
-import {
-  Idempotency,
-  IdempotencyStatus,
-} from '../idempotency/entities/idempotency.entity';
-// import { createHash } from 'node:crypto';
 
 export interface IProductPurchaseHistory {
   purchase_order_id: string;
@@ -102,20 +97,26 @@ export class PurchaseOrdersService {
       );
     }
 
-    if (!idempotencyKey)
+    if (!idempotencyKey) {
       throw new BadRequestException(
-        'This request must contain idempotency key',
+        'This request must contain an idempotency key.',
       );
+    }
 
     const queryRunner = this.dataSource.createQueryRunner();
+    let transactionStarted = false;
 
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
+    // MySQL BIGINT UNSIGNED maximum value.
+    const MAX_BIGINT_UNSIGNED = 18446744073709551615n;
 
     try {
+      await queryRunner.connect();
+      await queryRunner.startTransaction();
+      transactionStarted = true;
+
       const manager = queryRunner.manager;
 
-      // Validate business and retrieve its currency.
+      // Validate business and currency.
       const business = await manager.findOne(Business, {
         where: { id: businessId },
       });
@@ -124,9 +125,20 @@ export class PurchaseOrdersService {
         throw new NotFoundException('Business not found.');
       }
 
+      try {
+        MoneyUtil.getMinorUnitDigits(business.currency);
+      } catch {
+        throw new BadRequestException(
+          `Unsupported business currency: ${business.currency}.`,
+        );
+      }
+
       // Validate creator.
       const creator = await manager.findOne(User, {
-        where: { id: creatorId, business_id: businessId },
+        where: {
+          id: creatorId,
+          business_id: businessId,
+        },
       });
 
       if (!creator) {
@@ -135,73 +147,52 @@ export class PurchaseOrdersService {
 
       // Validate destination store.
       const store = await manager.findOne(Store, {
-        where: { id: storeId, business_id: businessId },
+        where: {
+          id: storeId,
+          business_id: businessId,
+        },
       });
 
       if (!store) {
         throw new NotFoundException('Store not found.');
       }
 
-      // Check if this request has been handled before, using the idempotency key
-      const existing_idempotency_key = await manager.findOne(Idempotency, {
-        where: { business_id: businessId, status: IdempotencyStatus.COMPLETED },
-      });
-
-      if (existing_idempotency_key) {
-        // compare payload hash
-        // const payload_hash = createHash('sha256')
-        //   .update(JSON.stringify(CreatePurchaseOrderDto))
-        //   .digest('hex');
-        // if (!payload_hash) {
-        // }
-        // return successResponse('Purchase order has been already processed');
-      }
-
-      const currency = business.currency;
-
-      try {
-        MoneyUtil.getMinorUnitDigits(currency);
-      } catch {
-        throw new BadRequestException(
-          `Unsupported business currency: ${currency}.`,
-        );
-      }
-
       // Prevent duplicate products.
-      const product_ids = [...new Set(items.map((item) => item.product_id))];
+      const productIds = [...new Set(items.map((item) => item.product_id))];
 
-      if (product_ids.length !== items.length) {
+      if (productIds.length !== items.length) {
         throw new BadRequestException(
           'Duplicate products found in line items.',
         );
       }
 
-      // Validate products.
+      // Validate products belong to this business.
       const products = await manager.find(Product, {
         where: {
-          id: In(product_ids),
+          id: In(productIds),
           business_id: businessId,
         },
       });
 
-      if (products.length !== product_ids.length) {
+      if (products.length !== productIds.length) {
         throw new BadRequestException(
           'One or more products do not belong to this business.',
         );
       }
 
-      // Find primary suppliers.
-      const primary_sources = await manager.find(ProductSource, {
+      // Retrieve primary suppliers belonging to this business.
+      const primarySources = await manager.find(ProductSource, {
         where: {
-          product_id: In(product_ids),
+          product_id: In(productIds),
+          business_id: businessId,
           is_primary: true,
         },
       });
 
-      const source_by_product = new Map<string, ProductSource>();
+      const sourceByProduct = new Map<string, ProductSource>();
 
-      for (const source of primary_sources) {
-        if (source_by_product.has(source.product_id)) {
+      for (const source of primarySources) {
+        if (sourceByProduct.has(source.product_id)) {
           const product = products.find(
             (item) => item.id === source.product_id,
           );
@@ -211,39 +202,39 @@ export class PurchaseOrdersService {
           );
         }
 
-        source_by_product.set(source.product_id, source);
+        sourceByProduct.set(source.product_id, source);
       }
 
-      const missing_source_ids = product_ids.filter(
-        (id) => !source_by_product.has(id),
+      const missingSourceIds = productIds.filter(
+        (id) => !sourceByProduct.has(id),
       );
 
-      if (missing_source_ids.length) {
+      if (missingSourceIds.length) {
         throw new BadRequestException(
-          `No primary supplier configured for: ${missing_source_ids.join(', ')}`,
+          `No primary supplier configured for: ${missingSourceIds.join(', ')}`,
         );
       }
 
       // Validate suppliers.
-      const supplier_ids = [
-        ...new Set(primary_sources.map((source) => source.supplier_id)),
+      const supplierIds = [
+        ...new Set(primarySources.map((source) => source.supplier_id)),
       ];
 
       const suppliers = await manager.find(Supplier, {
         where: {
-          id: In(supplier_ids),
+          id: In(supplierIds),
           business_id: businessId,
         },
       });
 
-      if (suppliers.length !== supplier_ids.length) {
+      if (suppliers.length !== supplierIds.length) {
         throw new BadRequestException(
           'One or more configured suppliers do not belong to this business.',
         );
       }
 
-      // Group products by supplier.
-      const grouped_items = new Map<
+      // Group purchase order items by supplier.
+      const groupedItems = new Map<
         string,
         Array<{
           product_id: string;
@@ -254,10 +245,23 @@ export class PurchaseOrdersService {
       >();
 
       for (const item of items) {
-        const source = source_by_product.get(item.product_id)!;
+        const source = sourceByProduct.get(item.product_id);
+
+        if (!source) {
+          throw new BadRequestException(
+            `Supplier source not found for product "${item.product_id}".`,
+          );
+        }
+
         const quantity = item.quantity_requested;
 
-        // Validate supplier cost.
+        // Validate quantity.
+        if (!Number.isSafeInteger(quantity) || quantity < 1) {
+          throw new BadRequestException(
+            `Invalid requested quantity for product "${item.product_id}".`,
+          );
+        }
+
         // cost_price is already stored in minor units.
         if (
           typeof source.cost_price !== 'string' ||
@@ -268,41 +272,52 @@ export class PurchaseOrdersService {
           );
         }
 
-        const unit_cost = BigInt(source.cost_price);
+        const unitCost = BigInt(source.cost_price);
 
-        if (unit_cost < 0n) {
+        if (!MoneyUtil.isPositive(unitCost)) {
           throw new BadRequestException(
-            `Supplier cost cannot be negative for product "${item.product_id}".`,
+            `Supplier cost must be greater than zero for product "${item.product_id}".`,
           );
         }
 
-        // Validate quantity.
-        if (!Number.isSafeInteger(quantity) || quantity < 1) {
+        if (unitCost > MAX_BIGINT_UNSIGNED) {
           throw new BadRequestException(
-            `Invalid requested quantity for product "${item.product_id}".`,
+            `Supplier cost exceeds the supported database range for product "${item.product_id}".`,
           );
         }
 
-        // Calculate line total using BigInt.
-        const total_cost = MoneyUtil.multiply(unit_cost, quantity);
+        // Calculate line total in minor units.
+        const totalCost = MoneyUtil.multiply(unitCost, quantity);
 
-        const supplier_items = grouped_items.get(source.supplier_id) ?? [];
+        if (totalCost > MAX_BIGINT_UNSIGNED) {
+          throw new BadRequestException(
+            `Total cost exceeds the supported database range for product "${item.product_id}".`,
+          );
+        }
 
-        supplier_items.push({
+        const supplierItems = groupedItems.get(source.supplier_id) ?? [];
+
+        supplierItems.push({
           product_id: item.product_id,
           quantity_requested: quantity,
-          estimated_unit_cost: unit_cost.toString(),
-          total_cost: total_cost.toString(),
+          estimated_unit_cost: unitCost.toString(),
+          total_cost: totalCost.toString(),
         });
 
-        grouped_items.set(source.supplier_id, supplier_items);
+        groupedItems.set(source.supplier_id, supplierItems);
       }
 
       // Create one draft purchase order per supplier.
-      for (const [supplierId, order_items] of grouped_items) {
-        const total_estimated_cost = MoneyUtil.sum(
-          order_items.map((item) => BigInt(item.total_cost)),
+      for (const [supplierId, orderItems] of groupedItems) {
+        const totalEstimatedCost = MoneyUtil.sum(
+          orderItems.map((item) => BigInt(item.total_cost)),
         );
+
+        if (totalEstimatedCost > MAX_BIGINT_UNSIGNED) {
+          throw new BadRequestException(
+            'Purchase order total exceeds the supported database range.',
+          );
+        }
 
         const purchaseOrder = manager.create(PurchaseOrder, {
           po_number: `PO-${Date.now()}-${randomUUID()
@@ -313,12 +328,12 @@ export class PurchaseOrdersService {
           store_id: storeId,
           created_by_id: creator.id,
           status: PurchaseOrderStatus.DRAFT,
-          total_estimated_cost: total_estimated_cost.toString(),
+          total_estimated_cost: totalEstimatedCost.toString(),
         });
 
         const savedPo = await manager.save(PurchaseOrder, purchaseOrder);
 
-        const po_items = order_items.map((item) =>
+        const poItems = orderItems.map((item) =>
           manager.create(PurchaseOrderItem, {
             purchase_order_id: savedPo.id,
             product_id: item.product_id,
@@ -329,19 +344,22 @@ export class PurchaseOrdersService {
           }),
         );
 
-        await manager.save(PurchaseOrderItem, po_items);
+        await manager.save(PurchaseOrderItem, poItems);
       }
 
       await queryRunner.commitTransaction();
+      transactionStarted = false;
 
-      const createdCount = grouped_items.size;
+      const createdCount = groupedItems.size;
 
       return successResponse(
         `${createdCount} draft purchase order${createdCount === 1 ? '' : 's'} created successfully.`,
         null,
       );
     } catch (error) {
-      await queryRunner.rollbackTransaction();
+      if (transactionStarted) {
+        await queryRunner.rollbackTransaction();
+      }
 
       if (error instanceof HttpException) {
         throw error;

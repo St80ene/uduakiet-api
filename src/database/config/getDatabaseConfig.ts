@@ -97,7 +97,6 @@ export const getDatabaseConfig = (
     60000,
   );
 
-  console.log('dbtype:', dbType);
   /**
    * MySQL
    */

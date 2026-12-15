@@ -21,10 +21,6 @@ interface ProductNameCandidate {
   name: string;
 }
 
-interface BusinessCurrencyRow {
-  currency: string;
-}
-
 export async function seedCategoryAndSuppliers(
   queryRunner: QueryRunner,
   businessId: string,
@@ -39,10 +35,16 @@ export async function seedCategoryAndSuppliers(
   // 0. RESOLVE BUSINESS CURRENCY AND PRODUCT CATALOG
   // ============================================================
 
-  const businessRows: unknown = await queryRunner.query(
+  const businessRows = (await queryRunner.query(
     `SELECT currency FROM businesses WHERE id = ? LIMIT 1`,
     [businessId],
-  );
+  )) as Array<{ currency?: unknown }>;
+
+  const currency = businessRows[0]?.currency;
+
+  if (typeof currency !== 'string') {
+    throw new Error(`Could not resolve currency for business: ${businessId}`);
+  }
 
   if (
     !Array.isArray(businessRows) ||
@@ -51,8 +53,6 @@ export async function seedCategoryAndSuppliers(
   ) {
     throw new Error(`Could not resolve currency for business: ${businessId}`);
   }
-
-  const currency = (businessRows[0] as BusinessCurrencyRow).currency;
 
   const minorUnitDigits = MoneyUtil.getMinorUnitDigits(currency);
 

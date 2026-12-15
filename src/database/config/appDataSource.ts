@@ -38,7 +38,7 @@ const envSchema = z.object({
   DB_CONN_LIMIT: z
     .string()
     .optional()
-    .default('10')
+    .default('3')
     .transform((value) => Number(value))
     .refine((value) => Number.isInteger(value) && value > 0, {
       message: 'DB_CONN_LIMIT must be a positive integer',

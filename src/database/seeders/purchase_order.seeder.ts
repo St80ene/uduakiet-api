@@ -10,6 +10,7 @@ import { BusinessBlueprint, ScaleMetrics } from './business.seeder';
 import { PurchaseOrderStatus } from '../../resources/purchase_orders/entities/purchase_order.entity';
 import { ProductSource } from '../../resources/product_sources/entities/product_source.entity';
 import { AuditLog } from '../../observability/logging/audit_logs/entities/audit_log.entity';
+import { MoneyUtil } from '../../common/utils/money.utils';
 
 export async function seedPurchaseOrders(
   queryRunner: QueryRunner,
@@ -26,59 +27,95 @@ export async function seedPurchaseOrders(
   const poStatuses: PurchaseOrderStatus[] = Object.values(PurchaseOrderStatus);
   const poCountPerBusiness = currentScale.purchaseOrderCount ?? 10;
 
-  // Filter all product sources belonging to this business upfront
+  // BIGINT UNSIGNED maximum.
+  const MAX_BIGINT_UNSIGNED = 18446744073709551615n;
+
+  // Filter product sources belonging to this business.
   const businessSources = productSourcesSeedData.filter(
     (src) => src.business_id === businessId,
   );
 
-  if (businessSources.length === 0 || supplierSeedData.length === 0) {
+  if (
+    businessSources.length === 0 ||
+    supplierSeedData.length === 0 ||
+    storeSeedData.length === 0 ||
+    tenantUsers.length === 0
+  ) {
     console.warn(
-      `[Seeding] ⚠️ Skipping POs for "${bizBlueprint.display_name}": No product sources (${businessSources.length}) or suppliers (${supplierSeedData.length}) available.`,
+      `[Seeding] Skipping POs for "${bizBlueprint.display_name}": Missing product sources, suppliers, stores, or tenant users.`,
     );
     return;
   }
 
-  // Separate primary vs secondary sources to bias PO generation towards primary items
-  const primaryBusinessSources = businessSources.filter(
-    (src) => src.is_primary,
+  // Keep only sources with valid supplier and product references.
+  const validBusinessSources = businessSources.filter(
+    (src) =>
+      src.id && src.product_id && src.supplier_id && src.cost_price != null,
+  );
+
+  if (validBusinessSources.length === 0) {
+    console.warn(
+      `[Seeding] Skipping POs for "${bizBlueprint.display_name}": No valid product sources.`,
+    );
+    return;
+  }
+
+  // Prefer primary product sources.
+  const primarySources = validBusinessSources.filter(
+    (src) => src.is_primary === true,
   );
 
   for (let i = 0; i < poCountPerBusiness; i++) {
     const poId = randomUUID();
+
     const poNumber = `PO-${bizBlueprint.prefix}-2026-${String(i + 1).padStart(3, '0')}`;
 
-    // 1. Prefer starting with a primary product source (80% probability) for realistic procurement
+    // Select source pool.
     const sourcePool =
-      primaryBusinessSources.length > 0 && faker.datatype.boolean(0.8)
-        ? primaryBusinessSources
-        : businessSources;
+      primarySources.length > 0 && faker.datatype.boolean(0.8)
+        ? primarySources
+        : validBusinessSources;
 
     const randomSource = faker.helpers.arrayElement(sourcePool);
+
     const supplierId = randomSource.supplier_id;
 
-    const supplier = supplierSeedData.find((s) => s.id === supplierId);
-    if (!supplier) {
+    const supplier = supplierSeedData.find((item) => item.id === supplierId);
+
+    if (!supplier?.id) {
       console.warn(
-        `[Seeding] ⚠️ Supplier ID ${supplierId} not found in seed cache. Skipping iteration ${i + 1}.`,
+        `[Seeding] Supplier ${supplierId} not found. Skipping ${poNumber}.`,
       );
       continue;
     }
 
     const status = faker.helpers.arrayElement(poStatuses);
+
     const store = faker.helpers.arrayElement(storeSeedData);
+
     const actingUser = faker.helpers.arrayElement(tenantUsers);
 
-    // 2. Grab all valid sources for this specific supplier, sorting primary sources first
-    const validSourcesForSupplier = businessSources
+    if (!store.id || !actingUser.id) {
+      console.warn(
+        `[Seeding] Invalid store or tenant user. Skipping ${poNumber}.`,
+      );
+      continue;
+    }
+
+    // Retrieve all valid sources for the selected supplier.
+    const validSourcesForSupplier = validBusinessSources
       .filter((src) => src.supplier_id === supplier.id)
       .sort(
-        (a, b) =>
-          (b.is_primary === true ? 1 : 0) - (a.is_primary === true ? 1 : 0),
+        (a, b) => Number(b.is_primary === true) - Number(a.is_primary === true),
       );
 
-    // Determine sample boundaries safely
+    if (validSourcesForSupplier.length === 0) {
+      continue;
+    }
+
+    // Determine sample size without exceeding available sources.
     const sampleSize = faker.number.int({
-      min: Math.min(3, validSourcesForSupplier.length),
+      min: 1,
       max: Math.min(5, validSourcesForSupplier.length),
     });
 
@@ -87,11 +124,16 @@ export async function seedPurchaseOrders(
       sampleSize,
     );
 
-    let totalEstimatedCost = 0;
+    // Accumulate monetary values using BigInt.
+    let totalEstimatedCost = 0n;
 
-    // 3. Formulate individual purchase items
+    // Prepare purchase order line items.
     const poItemsData = chosenSources.map((source) => {
-      const qtyOrdered = faker.number.int({ min: 10, max: 100 });
+      const qtyOrdered = faker.number.int({
+        min: 10,
+        max: 100,
+      });
+
       const qtyReceived =
         status === PurchaseOrderStatus.RECEIVED
           ? qtyOrdered
@@ -99,27 +141,67 @@ export async function seedPurchaseOrders(
             ? Math.floor(qtyOrdered * 0.5)
             : 0;
 
-      const unitCost = Number(source.cost_price) || 0;
-      const totalCost = Number((qtyOrdered * unitCost).toFixed(2));
-      totalEstimatedCost += totalCost;
+      // cost_price is already stored in minor units.
+      if (
+        typeof source.cost_price !== 'string' ||
+        !/^\d+$/.test(source.cost_price)
+      ) {
+        throw new Error(
+          `[Seeding] Invalid cost price for product ${source.product_id}.`,
+        );
+      }
+
+      const unitCost = BigInt(source.cost_price);
+
+      if (!MoneyUtil.isPositive(unitCost)) {
+        throw new Error(
+          `[Seeding] Invalid or zero supplier cost for product ${source.product_id}.`,
+        );
+      }
+
+      // Calculate line total using integer arithmetic.
+      const totalCost = MoneyUtil.multiply(unitCost, qtyOrdered);
+
+      if (unitCost > MAX_BIGINT_UNSIGNED || totalCost > MAX_BIGINT_UNSIGNED) {
+        throw new Error(
+          `[Seeding] Monetary value exceeds BIGINT UNSIGNED range for product ${source.product_id}.`,
+        );
+      }
+
+      totalEstimatedCost = MoneyUtil.add(totalEstimatedCost, totalCost);
 
       return {
         id: randomUUID(),
-        product_id: source.product_id,
+        product_id: source.product_id!,
         quantity_requested: qtyOrdered,
         quantity_received: qtyReceived,
-        estimated_unit_cost: unitCost,
-        total_cost: totalCost,
+        estimated_unit_cost: unitCost.toString(),
+        total_cost: totalCost.toString(),
       };
     });
+
+    if (totalEstimatedCost > MAX_BIGINT_UNSIGNED) {
+      throw new Error(
+        `[Seeding] Purchase order total exceeds BIGINT UNSIGNED range for ${poNumber}.`,
+      );
+    }
 
     // ============================================================
     // HEADER INSERTION
     // ============================================================
+
     await queryRunner.query(
       `
         INSERT INTO purchase_orders (
-          id, po_number, store_id, supplier_id, business_id, status, total_estimated_cost, created_by_id, approved_by_id
+          id,
+          po_number,
+          store_id,
+          supplier_id,
+          business_id,
+          status,
+          total_estimated_cost,
+          created_by_id,
+          approved_by_id
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
@@ -130,7 +212,7 @@ export async function seedPurchaseOrders(
         supplier.id,
         businessId,
         status,
-        Number(totalEstimatedCost).toFixed(2),
+        totalEstimatedCost.toString(),
         actingUser.id,
         status === PurchaseOrderStatus.APPROVED ||
         status === PurchaseOrderStatus.RECEIVED
@@ -142,11 +224,18 @@ export async function seedPurchaseOrders(
     // ============================================================
     // LINE ITEMS INSERTION
     // ============================================================
+
     for (const item of poItemsData) {
       await queryRunner.query(
         `
           INSERT INTO purchase_order_items (
-            id, purchase_order_id, product_id, quantity_requested, quantity_received, estimated_unit_cost, total_cost
+            id,
+            purchase_order_id,
+            product_id,
+            quantity_requested,
+            quantity_received,
+            estimated_unit_cost,
+            total_cost
           )
           VALUES (?, ?, ?, ?, ?, ?, ?)
         `,
@@ -165,6 +254,7 @@ export async function seedPurchaseOrders(
     // ============================================================
     // AUDIT LOGGING
     // ============================================================
+
     auditLogBatch.push({
       id: randomUUID(),
       business_id: businessId,
@@ -174,7 +264,11 @@ export async function seedPurchaseOrders(
       entity: AuditLogEntity.PURCHASE_ORDER,
       entity_id: poId,
       old_value: null,
-      new_value: { poNumber, status, totalEstimatedCost },
+      new_value: {
+        poNumber,
+        status,
+        totalEstimatedCost: totalEstimatedCost.toString(),
+      },
       metadata: {
         ip: faker.internet.ip(),
         userAgent: faker.internet.userAgent(),
